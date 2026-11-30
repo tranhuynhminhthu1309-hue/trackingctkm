@@ -22,6 +22,7 @@
       { k: "si", t: "Shop sỉ", kind: "old", tab: "CTTL", chip: "si" },
       { k: "sua", t: "Shop sữa", kind: "old", tab: "CTTL", chip: "sua" }] },
     { k: "cttb", t: "CTTB", sub: [
+      { k: "all", t: "Tất cả", kind: "m3", prog: "" },
       { k: "fz", t: "Frozen", kind: "m3", prog: "fz" },
       { k: "ww", t: "Tủ đông Want Want", kind: "m3", prog: "ww" },
       { k: "sua", t: "Sữa", kind: "m3", prog: "sua" },
