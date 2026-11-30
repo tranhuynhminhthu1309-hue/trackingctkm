@@ -449,7 +449,7 @@ var SPEC={
   {k:"mp",l:"Mã NPP",c:["MA NPP"],x:1},{k:"np",l:"Tên NPP",c:["TEN NPP"],x:1},{k:"gc",l:"Ghi chú",c:["GHI CHU"],x:1}]}
 };
 var IDS={f72:["m3f72","m3s72"],fso:["m3fso","m3sso"],f54:["m3f54","m3s54"],fww:["m3fww","m3sww"]};
-var wwL=function(c){var t=c.thr,m=(c.wwM||"").trim();return"≥ "+t.ww+" thùng"+(t.wwR>0&&m?" ("+m+": ≥ "+t.wwR+" thùng)":"")};var CC=function(){return MODEL&&MODEL.cfg||CFG};var shopLbl=function(){var t=CC().thr;return t.shop+" thùng"+(t.shopTypes?", từ "+t.shopTypes+" loại sữa":"")}; /* chỉ dùng khi có shopTypes */var canCalc=function(){return MODEL&&!MODEL.saved&&RAW.f72&&RAW.fso};
+var wwL=function(c){var t=c.thr,m=(c.wwM||"").trim();return"≥ "+t.ww+" thùng"+(t.wwR>0&&m?" ("+m+": ≥ "+t.wwR+" thùng)":"")};var CC=function(){return MODEL&&MODEL.cfg||CFG};var shopLbl=function(){var t=CC().thr;return t.shop+" thùng"+(t.shopTypes?", từ "+t.shopTypes+" loại sữa":"")}; /* chỉ dùng khi có shopTypes */var canCalc=function(){return RAW.f72&&RAW.fso}; /* tải/ tải lại file => tính lại và thay thế kết quả đang hiển thị */
 var SAVED=[],RAW={},MP={},MODEL=null,PER="",TAB="sua",KQ="",SORT=0;
 
 /* ---------- đọc file ---------- */
@@ -748,13 +748,15 @@ var isMon=function(m){return/^\d{4}-\d{2}$/.test(m||"")};
 function fillSaved(cur){$("#m3sv").innerHTML='<option value="">'+(SAVED.length?"— chọn kỳ đã lưu —":"Chưa có kỳ nào được lưu")+'</option>'+SAVED.map(function(m){return'<option value="'+m+'"'+(m===cur?" selected":"")+'>Kỳ '+m+'</option>'}).join("")}
 function updSave(){var b=$("#m3sbtn"),adm=!!($("#upc")&&!$("#upc").hidden);b.hidden=!(adm&&MODEL&&!MODEL.saved&&isMon(PER));if(!b.hidden)b.textContent="💾 Lưu kết quả kỳ "+PER+(SAVED.indexOf(PER)>=0?" (ghi đè)":"")}
 var FLD=["p","mien","vung","mp","np","kh","kn","dk","td","ds","dsTxt","dsCond","","","ly","muc","qua","qt","qu","loai","trung","uu"];
-function recsOf(M){var meta=JSON.stringify({W:M.W,dupFW:M.dupFW,has:M.has,ky:M.ky,cfg:M.cfg}),a=M.rows.map(function(r){
+function recsOf(M){var meta=JSON.stringify({W:M.W,dupFW:M.dupFW,has:M.has,ky:M.ky,cfg:M.cfg}),seen={},a=M.rows.filter(function(r){var k=r.p+"|"+r.kh;if(seen[k])return false;seen[k]=1;return true}).map(function(r){
     return[r.p,r.mien,r.vung,r.mp,r.np,r.kh,r.kn,r.dk,r.td,r.ds,r.dsTxt,r.dsCond,(r.tdOk?1:0)+""+(r.dsOk?1:0)+(r.ap?1:0)+(r.out?1:0),r.kq?1:0,r.ly,r.muc,r.qua,r.qt,r.qu,r.loai||"",r.trung||"",r.uu||"",""]});
   a.unshift(["META","","","","","","","","","","","","","","","","","","","","","",meta]);return a}
-function fromRows(rows,t){var meta={},R=[];
+function fromRows(rows,t){var meta={},R=[],seen={};
   rows.forEach(function(r){if(r[0]==="META"){try{meta=JSON.parse(r[22])}catch(e){}return}
+    var dk=r[0]+"|"+r[5];if(seen[dk]!==undefined){R[seen[dk]]=null;} seen[dk]=R.length; /* trùng (CT, KH): giữ dòng sau cùng */
     var f=String(r[12]);while(f.length<4)f="0"+f;
     R.push({p:r[0],mien:r[1],vung:r[2],mp:String(r[3]),np:String(r[4]),kh:String(r[5]),kn:String(r[6]),dk:String(r[7]),td:String(r[8]),ds:+r[9]||0,dsTxt:String(r[10]),dsCond:String(r[11]),tdOk:f[0]==="1",dsOk:f[1]==="1",ap:f[2]==="1",out:f[3]==="1",kq:String(r[13])==="1",ly:String(r[14]),muc:String(r[15]).replace(/\.0+$/,""),qua:+r[16]||0,qt:String(r[17]),qu:String(r[18]),loai:String(r[19]),trung:String(r[20]),uu:String(r[21])})});
+  R=R.filter(Boolean);
   return{rows:R,W:meta.W||[],ky:meta.ky||t,pl:[t],nhom:[],dupFW:meta.dupFW||0,has:meta.has||{ww:true,shop:true},cfg:meta.cfg&&meta.cfg.thr&&meta.cfg.rw?meta.cfg:{thr:clone(CFG.thr),rw:clone(CFG.rw)},saved:true,month:t}}
 function loadSaved(t,quiet,listOnly){LOADPIN=$("#pin").value;$("#m3smsg").innerHTML='<span class="spin"></span>Đang tải...';
   return fetch(API_URL+"?mod=cttb&pin="+encodeURIComponent($("#pin").value)+"&thang="+encodeURIComponent(t||"latest")+"&t="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
@@ -788,5 +790,5 @@ $("#mnav").onclick=function(e){var b=e.target.closest("button");if(b)showM3(b.da
 afterLoad();
 })();
 </script>
-<script src="m4-lib.js?v=20261126g"></script>
-<script src="m4-calc.js?v=20261126g"></script><script src="m4.js?v=20261126g"></script><script src="m4km.js?v=20261126g"></script><script src="m5-nav.js?v=20261126g"></script><script src="m5-share.js?v=20261126g"></script></main></body></html>
+<script src="m4-lib.js?v=20261130a"></script>
+<script src="m4-calc.js?v=20261130a"></script><script src="m4.js?v=20261130a"></script><script src="m4km.js?v=20261130a"></script><script src="m5-nav.js?v=20261130a"></script><script src="m5-share.js?v=20261130a"></script></main></body></html>

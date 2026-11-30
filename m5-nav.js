@@ -50,7 +50,7 @@
   var ph = document.createElement("section"); ph.id = "m5ph"; ph.hidden = true;
   (q("#m3") || q("main")).insertAdjacentElement("beforebegin", ph);
   var note = document.createElement("div"); note.id = "m5dnote"; note.className = "sub"; note.hidden = true;
-  note.innerHTML = "Tải và kiểm tra file dữ liệu hằng tháng (BC 5.1, 5.8, 5.4, định biên, file CTKM) tại đây. <b>BC 5.1 chỉ cần tải một lần</b> (dùng chung cho CTKM Basic, On top, Cận date) và <b>BC 5.4 chỉ cần tải một lần</b> (dùng chung cho CTTL và trưng bày Shop sữa); bấm Kiểm tra file và Lưu một lần là tính và lưu cho tất cả chương trình. File riêng của CTTB (BC 7.2, doanh số, tủ đông Want Want) tải trong mục <b>CTTB</b>. Bảng giá NPP và cơ chế KM nhập ở mục riêng của chúng.";
+  note.innerHTML = "Tải và kiểm tra file dữ liệu hằng tháng (BC 5.1, 5.8, 5.4, định biên, file CTKM) tại đây. <b>BC 5.1 chỉ cần tải một lần</b> (dùng chung cho CTKM Basic, On top, Cận date) và <b>BC 5.4 chỉ cần tải một lần</b> (dùng chung cho CTTL và trưng bày Shop sữa); bấm Kiểm tra file và Lưu một lần là tính và lưu cho tất cả chương trình. File của CTTB (BC 7.2, doanh số, tủ đông Want Want) cũng tải ngay bên dưới, một lần cho cả 4 chương trình trưng bày; tải lại file mới sẽ thay kết quả cũ của cùng kỳ, không cộng dồn. Bảng giá NPP và cơ chế KM nhập ở mục riêng của chúng.";
   var upc = q("#upc"); if (upc) upc.insertAdjacentElement("beforebegin", note);
 
   function canData() { return !upc || !upc.hidden; } // tài khoản chỉ xem không có mục Quản lý dữ liệu

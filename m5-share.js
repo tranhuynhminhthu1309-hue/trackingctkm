@@ -20,6 +20,37 @@
       if (k === "51" && t.id !== "kcf" && window.M4KM && window.M4KM.shared) window.M4KM.shared.setFile(f);
     });
   }, true);
+  /* ---- Một nơi tải file cho mọi chương trình: Quản lý dữ liệu ----
+   * File CTTB (BC 7.2, doanh số, tủ đông Want Want) được chuyển (không nhân đôi) từ màn CTTB sang khung riêng ngay dưới khung tải chung.
+   * Ô chọn file giữ nguyên id/handler cũ nên tính toán CTTB không đổi; màn CTKM/CTTB chỉ còn dòng nhắc + trạng thái. */
+  var up = $("upc"), m3up = $("m3up"), hold = null;
+  if (up && m3up) {
+    hold = document.createElement("div"); hold.id = "m5cttb"; hold.className = "card";
+    hold.innerHTML = '<b>Dữ liệu trưng bày (CTTB)</b><p class="sub" style="margin:4px 0 10px">BC 7.2, file doanh số và danh sách tủ đông Want Want: tải một lần, dùng cho Frozen, Tủ đông Want Want, Sữa và Shop sữa (BC 5.4 dùng chung ở khung bên trên). Tải lại file mới sẽ <b>thay</b> kết quả cũ của cùng kỳ, không cộng dồn.</p><div class="up" id="m5cup"></div><div id="m5cbar"></div><p class="sub" id="m5cst" style="margin:8px 0 0"></p>';
+    up.insertAdjacentElement("afterend", hold);
+    var box = hold.querySelector("#m5cup");
+    ["m3f72", "m3fso", "m3fww"].forEach(function (id) { var i = $(id), l = i && i.closest("label"); if (l) box.appendChild(l); });
+    var bar = $("m3go") && $("m3go").parentNode; if (bar) hold.querySelector("#m5cbar").appendChild(bar);
+    var l54 = $("m3f54") && $("m3f54").closest("label"); if (l54) l54.hidden = true; // BC 5.4 chỉ chọn một lần ở khung trên
+    var note = document.createElement("p"); note.id = "m3dnote"; note.className = "sub";
+    note.innerHTML = 'Dữ liệu CTTB (BC 7.2, doanh số, BC 5.4, tủ đông Want Want) được tải <b>một lần</b> ở mục <a href="#data" id="m3dgo">Quản lý dữ liệu</a> và dùng chung cho cả 4 chương trình. <span id="m3dst"></span>';
+    m3up.insertAdjacentElement("beforebegin", note);
+    var css = document.createElement("style");
+    css.textContent = "#m3up{display:none!important}#m5cttb{display:none}body.m5data #m5cttb{display:block}#m5cttb .up{display:grid;gap:10px}";
+    document.head.appendChild(css);
+    var sync = function () {
+      var t = ["m3s72", "m3sso", "m3s54", "m3sww"].map(function (id) { var e = $(id); return e ? e.textContent : ""; });
+      var n = ["BC 7.2", "Doanh số", "BC 5.4", "Tủ đông WW"], on = [];
+      t.forEach(function (x, i) { if (x.indexOf("chưa chọn") < 0 && x) on.push(n[i]); });
+      var d = $("m3dst"); if (d) d.textContent = on.length ? "Đã có: " + on.join(", ") + "." : "Chưa tải file nào.";
+      var c = $("m5cst"), m = $("m3msg"), sm = $("m3smsg"); if (c) c.textContent = ((m && m.textContent) || "") + ((sm && sm.textContent) ? " " + sm.textContent : "");
+    };
+    if (window.MutationObserver) { var mo = new MutationObserver(sync); ["m3s72", "m3sso", "m3s54", "m3sww", "m3msg", "m3smsg"].forEach(function (id) { var e = $(id); if (e) mo.observe(e, { childList: true, characterData: true, subtree: true }); }); }
+    sync();
+    var g = $("m3dgo"); if (g) g.addEventListener("click", function (e) { e.preventDefault(); var b = document.querySelector('#m5 [data-k="data"]'); if (b) b.click(); });
+    /* tài khoản chỉ xem: không có nơi tải nên ẩn dòng nhắc */
+    var ro = function () { note.hidden = !!up.hidden; }; ro(); if (window.MutationObserver) new MutationObserver(ro).observe(up, { attributes: true, attributeFilter: ["hidden"] });
+  }
   var go = $("go"), sv = $("save");
   if (go) go.addEventListener("click", function () {
     var K = window.M4KM && window.M4KM.shared; if (!K || !K.hasFile()) return;
