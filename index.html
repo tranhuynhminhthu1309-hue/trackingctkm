@@ -166,16 +166,18 @@ var SPLIT=false;
 var NAMES={opao:"On top Opao",adca:"On top ADCA",yo:"On top Yogurt",k5:"On top Frozen 78ml ≥ 500K",k1:"On top Frozen 78ml ≥ 1 triệu",stc:"On top STC",oa:"On top Opao + ADCA",si:"CTTL Shop sỉ",sua:"CTTL Shop sữa"};
 function parse51(rows,errs){
   var i=findHdr(rows,["SO DON HANG","LOAI HANG","NHOM HANG","TEN VUNG"]);if(i<0){errs.push("Báo cáo 5.1: không tìm thấy các cột Số Đơn Hàng, Loại Hàng, Nhóm hàng, Tên vùng.");return null}
-  var h=rows[i].map(N),c={o:ci(h,"SO DON HANG",1),v:ci(h,"TEN VUNG"),np:ci(h,"TEN NPP"),mp:ci(h,"MA NPP",1),l:ci(h,"LOAI HANG"),g:ci(h,"NHOM HANG"),sp:ci(h,"TEN SAN PHAM"),t:ci(h,"TONG SO LUONG THUNG"),d:ci(h,"DOANH SO",1),km:ci(h,"MA KHUYEN MAI",1),ng:ci(h,"NGAY DAT HANG"),th:ci(h,"THANG",1),tn:ci(h,"TEN CTKM",1),le:ci(h,"TONG SO LUONG LE",1),ck:ci(h,"TIEN CK",1)};
+  var h=rows[i].map(N),c={o:ci(h,"SO DON HANG",1),v:ci(h,"TEN VUNG"),np:ci(h,"TEN NPP"),mp:ci(h,"MA NPP",1),l:ci(h,"LOAI HANG"),g:ci(h,"NHOM HANG"),sp:ci(h,"TEN SAN PHAM"),t:ci(h,"TONG SO LUONG THUNG"),d:ci(h,"DOANH SO",1),km:ci(h,"MA KHUYEN MAI",1),ng:ci(h,"NGAY DAT HANG"),th:ci(h,"THANG",1),tn:ci(h,"TEN CTKM",1),le:ci(h,"TONG SO LUONG LE",1),ck:ci(h,"TIEN CK",1),og:ci(h,"SO DON HANG GOC",1)};
   var miss=["o","v","np","mp","l","g","sp","t","d"].filter(function(k){return c[k]<0});if(miss.length){errs.push("Báo cáo 5.1 thiếu cột: "+miss.join(", "));return null}
-  var O={},skip=0,thang="";
+  var O={},skip=0,thang="",ids={};
+  rows.slice(i+1).forEach(function(r){if(r[c.o])ids[r[c.o]]=1});
   rows.slice(i+1).forEach(function(r){if(!r[c.o])return;if(!thang&&c.th>=0){var mm=String(r[c.th]).match(/^(\d{2})-(\d{2})$/);if(mm)thang="20"+mm[1]+"-"+mm[2]}
     if(N(r[c.np]).indexOf("TEST")>=0){skip++;return}
-    var o=O[r[c.o]]||(O[r[c.o]]={v:r[c.v],mp:String(r[c.mp]),np:r[c.np],ng:c.ng>=0?r[c.ng]:"",stc:0,stcd:0,k:0,oa:0,op:0,ad:0,yo:0,codes:{},nm:{},ck:{}});
+    var oid=r[c.o];if(c.og>=0&&r[c.og]&&r[c.og]!==oid&&ids[r[c.og]])oid=r[c.og]; /* đơn trả hàng (IR...) tính vào đơn bán gốc (SO...): doanh số và tiền CK được trừ lại */
+    var o=O[oid]||(O[oid]={v:r[c.v],mp:String(r[c.mp]),np:r[c.np],ng:c.ng>=0?r[c.ng]:"",stc:0,stcd:0,k:0,oa:0,op:0,ad:0,yo:0,codes:{},nm:{},ck:{}});
     if(c.km>=0)String(r[c.km]).split(",").forEach(function(x){x=x.trim();if(x)o.codes[x]=1});
     if(c.tn>=0)String(r[c.tn]).split(",").forEach(function(fr){var m=fr.match(/^\s*(\d{2}[A-Z0-9]+_[A-Z0-9]+)-(.+)$/);if(m&&!o.nm[m[1]])o.nm[m[1]]=m[2].trim()});
-    if(c.ck>=0&&c.km>=0&&N(r[c.l]).indexOf("KHUYEN MAI")===0){var ck=num(r[c.ck]),kc=String(r[c.km]).trim();if(ck>0&&kc)o.ck[kc]=(o.ck[kc]||0)+ck;return} // dòng chiết khấu theo mã CTKM
-    if(N(r[c.l])!=="HANG BAN")return;
+    if(c.ck>=0&&c.km>=0&&N(r[c.l]).indexOf("KHUYEN MAI")===0){var ck=num(r[c.ck]),kc=String(r[c.km]).trim();if(ck!==0&&kc)o.ck[kc]=(o.ck[kc]||0)+ck;return} // dòng chiết khấu theo mã CTKM
+    if(N(r[c.l])!=="HANG BAN"&&N(r[c.l])!=="KH TRA HANG BAN")return; // KH Trả Hàng Bán có doanh số âm: trừ vào đơn gốc
     var g=N(r[c.g]),d=num(r[c.d]);
     if(g==="SUA TRAI CAY"){o.stc+=c.le>=0?num(r[c.le])/32:num(r[c.t])*36/32;o.stcd+=d} // quy về thùng 32 hộp: 320 hộp = 10 thùng
     else if(g==="KEM QUE"&&N(r[c.sp]).indexOf("78ML")>=0)o.k+=d;
@@ -212,17 +214,18 @@ $("#go").onclick=function(){
   Promise.all([readFile(F.db),readFile(F["51"]),readFile(F["58"]),F.ct?readFile(F.ct):Promise.resolve(null),F["54"]?readFile(F["54"]):Promise.resolve(null)]).then(function(a){
     var w0="",errs=[],db=parseDB(a[0],errs),p51=parse51(a[1],errs),p58=parse58(a[2],errs),ct=a[3]?mergeCT(parseCT(a[3],errs),oC,oG):{},p54=a[4]?parse54(a[4],errs):[];
     if(errs.length){$("#warns").innerHTML=errs.map(function(e){return '<div class="warn err">'+e+' Dữ liệu chưa được cập nhật.</div>'}).join("");$("#msg").textContent="";$("#go").disabled=false;return}
-    var tm=$("#thang").value;if(p51.thang){if(tm&&tm!==p51.thang)w0="Ô tháng đang chọn là "+tm+" nhưng file 5.1 là dữ liệu tháng "+p51.thang+", web đã đổi sang tháng "+p51.thang+". ";$("#thang").value=p51.thang}build(db,p51,p58,ct,p54);STAGE=1;loadQuarter();$("#save").disabled=false;$("#msg").textContent=w0+"Đã kiểm tra, đang xem trước. Bấm Lưu lên Google Sheet để lưu cho tháng "+($("#thang").value||"(chọn tháng)")+".";$("#go").disabled=false
+    var tm=$("#thang").value;if(p51.thang){if(tm&&tm!==p51.thang)w0="Ô tháng đang chọn là "+tm+" nhưng file 5.1 là dữ liệu tháng "+p51.thang+", web đã đổi sang tháng "+p51.thang+". ";$("#thang").value=p51.thang}STAGE=1;build(db,p51,p58,ct,p54);loadQuarter();$("#save").disabled=false;$("#msg").textContent=w0+"Đã kiểm tra, đang xem trước. Bấm Lưu lên Google Sheet để lưu cho tháng "+($("#thang").value||"(chọn tháng)")+".";$("#go").disabled=false
   }).catch(function(e){$("#warns").innerHTML='<div class="warn err">Không đọc được file: '+e.message+'</div>';$("#msg").textContent="";$("#go").disabled=false})};
 
 function build(db,p51,L,ct,L4){
   CT=ct;L58=L;DBM=db;Object.keys(db).forEach(function(v){var d=db[v];if(d.k78!=null&&d.k5==null&&d.k1==null){if(is500(v))d.k5=d.k78;else d.k1=d.k78}});if(!OLDR())Object.keys(db).forEach(function(v){var d=db[v];if(d.k5!=null){if(d.k1==null)d.k1=d.k5;d.k5=null}}); /* từ T11 chỉ còn mức 1 triệu: dữ liệu T11 đã lưu theo mức 500K được chuyển sang 1 triệu */SPLIT=!OLDR();Object.keys(db).forEach(function(v){var d=db[v];if(SPLIT){if(d.opao==null&&d.adca==null&&d.oa!=null){d.opao=d.oa;d.adca=d.oa}d.oa=null}else if(d.oa==null&&(d.opao!=null||d.adca!=null)){d.oa=d.opao!=null?d.opao:d.adca;d.opao=null;d.adca=null}}); /*dữ liệu cũ chỉ có 1 định biên Opao + ADCA: dùng chung cho cả hai*/L54=L4||[];var nn={},A={},B={},C={},CN={},unk={},um={},hasCT=Object.keys(ct).length>0;
   function add(M,k,d,c){var x=M[k]||(M[k]={n:0,d:0,c:0});x.n++;x.d+=d;x.c+=c||0}
   var ckv=function(o,cs){return cs.reduce(function(t,c){return t+((o.ck&&o.ck[c])||0)},0)};
+  if(OLDR())Object.keys(db).forEach(function(v){var d=db[v];if(S500[v]&&d.k5==null&&d.k1!=null){d.k5=d.k1;d.k1=null}}); /* tháng trước T11: vùng thuộc nhóm 500K luôn tính mức 500K dù file định biên điền ở cột 1 triệu */
   ORD=Object.keys(p51.O).map(function(id){var o=p51.O[id];o.id=id;o.vk=V(o.v);
     if(SPLIT&&o.leg){var hs=Object.keys(o.codes).map(function(c){return N((CTG[c]||"")+" "+cname(o,c))}),ha=hs.some(function(t){return t.indexOf("ADCA")>=0}),ho=hs.some(function(t){return t.indexOf("OPAO")>=0});o.op=ha&&!ho?0:o.oa;o.ad=ho&&!ha?0:o.oa;o.leg=0} /*đơn lưu theo bản cũ chưa tách Opao / ADCA: tạm phân loại theo tên CTKM, tải lại file 5.1 và Lưu để có số chính xác*/var d=db[o.vk];o.k5=!!((d&&d.k5!=null)||(d&&d.k1==null&&is500(o.vk)));nn[o.mp]=o.np;return o});
   ORD.forEach(function(o){
-    (SPLIT?["stc","opao","adca"]:["stc","oa"]).forEach(function(p){var tc=topCodes(o,p);if(tc.length){var d={stc:o.stcd,oa:o.oa,opao:o.op,adca:o.ad}[p],cv=ckv(o,tc);add(A,o.vk+"|"+p,d,cv);add(B,o.vk+"|"+o.mp+"|"+p,d,cv)}}); // STC, Opao + ADCA: đếm đơn có mã CTKM on top
+    (SPLIT?["stc","opao","adca"]:["stc","oa"]).forEach(function(p){var tc=topCodes(o,p),d={stc:o.stcd,oa:o.oa,opao:o.op,adca:o.ad}[p];if(tc.length&&d>0){var cv=ckv(o,tc);add(A,o.vk+"|"+p,d,cv);add(B,o.vk+"|"+o.mp+"|"+p,d,cv)}}); // STC, Opao + ADCA: đếm đơn có mã CTKM on top
     var fk=o.k5?"k5":"k1";if(o.k>=(o.k5?5e5:1e6)&&progCodes(o,fk).length){var cf=ckv(o,progCodes(o,fk).map(function(y){return y[0]}));add(A,o.vk+"|"+fk,o.k,cf);add(B,o.vk+"|"+o.mp+"|"+fk,o.k,cf)}
     if(o.yo>=1e7&&topCodes(o,"yo").length){var cy=ckv(o,topCodes(o,"yo"));add(A,o.vk+"|yo",o.yo,cy);add(B,o.vk+"|"+o.mp+"|yo",o.yo,cy)} // Yogurt: đơn từ 10 triệu Yogurt có mã on top
     // Frozen 78ml: đơn từ 500K / 1 triệu Frozen 78ml
