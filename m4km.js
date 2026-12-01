@@ -236,7 +236,7 @@
       return p.then(function () { step("Đang kiểm tra tổng và áp dụng..."); return post("km.commit", { runId: b.runId }); }).then(function (r) {
         if (!r.ok) { post("km.discard", { runId: b.runId }); throw new Error(r.error || "Không áp dụng được."); } return r;
       }, function (e) { post("km.discard", { runId: b.runId }); throw e; });
-    }).then(function (r) { S.flash = "Đã lưu kết quả tháng " + r.month + " (phiên bản " + r.ver + ")."; S.calc = null; S.file = null; S.month = c.month; load(c.month); }).catch(function (e) { S.busy = ""; S.err = "Chưa lưu được, dữ liệu cũ vẫn giữ nguyên: " + e.message; render(); });
+    }).then(function (r) { S.flash = "Đã lưu kết quả tháng " + r.month + " (phiên bản " + r.ver + ")."; S.calc = null; S.file = null; S.month = c.month; var hadSku = R.agg.some(function (x) { return x.lv === "sku"; }); return load(c.month).then(function () { if (hadSku && S.data && !(S.data.agg || []).some(function (x) { return x.lv === "sku"; })) { S.err = "Đã lưu nhưng máy chủ chưa lưu số liệu “Theo sản phẩm KM”: Apps Script đang chạy bản cũ. Hãy dán lại m4_core.gs và m4.gs rồi Deploy bản mới, sau đó tính lại và lưu."; render(); } }); }).catch(function (e) { S.busy = ""; S.err = "Chưa lưu được, dữ liệu cũ vẫn giữ nguyên: " + e.message; render(); });
   }
 
   /* ---------- Chi tiết từng đơn ---------- */
