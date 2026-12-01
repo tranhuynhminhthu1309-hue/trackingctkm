@@ -94,7 +94,7 @@
       '<div><label for="kmq">Tìm</label><input id="kmq" type="search" placeholder="Mã CT, tên NPP, vùng…" value="' + E(S.f.q) + '"></div>' +
       '<div class="sp" style="flex:1"></div><button id="kmx">⬇ Xuất Excel</button></div>';
   }
-  function runLine(run) { return "[giao diện 1/12-a · tính " + (K.ver || "cũ") + "] Kết quả phiên bản " + run.ver + " · tính lúc " + E(run.at) + " bởi " + E(run.by) + " · file " + E(run.file || "(không rõ)") + (S.data.scoped ? " · chỉ hiển thị phạm vi của bạn" : ""); }
+  function runLine(run) { return "[giao diện 1/12-b · tính " + (K.ver || "cũ") + "] Kết quả phiên bản " + run.ver + " · tính lúc " + E(run.at) + " bởi " + E(run.by) + " · file " + E(run.file || "(không rõ)") + (S.data.scoped ? " · chỉ hiển thị phạm vi của bạn" : ""); }
   function dash(run) {
     var npp = rowsOf("npp", true), T = totals(npp), pgm = group(rowsOf("npp", true), function (r) { return r.code; }), h = '<p class="sub" style="margin:0 0 10px">' + runLine(run) + "</p>";
     var diff = T.giftQty - T.sysQty;
@@ -200,9 +200,30 @@
         kpi("Doanh số tổng — " + c.month, nf(dp.sales) + " đ", "SL bán", nf(dp.qty), "Nhóm hàng", nf(dp.ng)) +
         (old ? kpi("So với phiên bản " + old.ver + " đang dùng", (s.amount - old.amount >= 0 ? "+" : "") + nf(s.amount - old.amount) + " đ", "SL hàng KM", (s.giftQty - old.giftQty >= 0 ? "+" : "") + nf(s.giftQty - old.giftQty), "Đơn", (s.orders - old.orders >= 0 ? "+" : "") + nf(s.orders - old.orders)) : "") + "</div>";
       if (c.R.warnings.length) h += "<b>Cảnh báo (" + c.R.warnings.length + ")</b><ul>" + c.R.warnings.map(function (w) { return '<li class="' + w.level + '">' + E(w.msg) + "</li>"; }).join("") + "</ul>";
+      if (c.R.missing && c.R.missing.length) h += missPanel(c);
       h += '<div class="bar"><button class="p" id="kcsave"' + (S.busy ? " disabled" : "") + '>Lưu kết quả</button><button id="kccancel"' + (S.busy ? " disabled" : "") + '>Bỏ kết quả này</button><span class="m">' + nf(c.R.rows.length) + " dòng đơn · " + nf(c.R.agg.length) + " dòng tổng hợp</span></div>";
     }
     return h + "</details>";
+  }
+  /* Chương trình có hàng KM trong BC 5.1 nhưng chưa nằm trong Cơ chế KM đang bật: cho chọn và thêm thẳng (Basic, bật) rồi tính lại. */
+  function missRows(c) { var L = window.M4LIB; return c.R.missing.map(function (m) { var mech = L && L.parseMechanic(m.name); return { m: m, mech: mech, cd: /^C[ẬA]N\s*DATE/i.test(m.name) }; }); }
+  function missPanel(c) {
+    var rs = missRows(c); if (!S.miss || S.miss.key !== c.month + "|" + c.file) { S.miss = { key: c.month + "|" + c.file, sel: {} }; rs.forEach(function (x) { S.miss.sel[x.m.code] = !!(x.mech && K.inScope(x.m.ngh) && !/SHOP\s*S[UỮ]A/i.test(x.m.code + " " + x.m.name)); }); }
+    var n = rs.filter(function (x) { return S.miss.sel[x.m.code]; }).length;
+    return '<div class="card" style="margin:10px 0"><b>Chương trình có hàng KM nhưng chưa được tính (' + rs.length + ')</b><p class="sub" style="margin:4px 0 8px">Tích chương trình thuộc Basic / Cận date rồi bấm Thêm: web thêm vào Cơ chế KM (đang bật). Đã tích sẵn những chương trình đọc được “mua X tặng Y” và thuộc ngành Frozen / Sữa / Jelly; kẹo, snack, bánh gạo, Shop sữa… để trống. Sau khi thêm, bấm “Tính” lại.</p>' +
+      '<div style="max-height:320px;overflow:auto"><table class="kt"><thead><tr><th></th><th>Mã CTKM</th><th>Chương trình</th><th>Cơ chế</th><th>Ngành hàng</th><th class="n">SL hàng KM</th><th>Hiện trạng</th></tr></thead><tbody>' +
+      rs.map(function (x) { return "<tr><td><input type=\"checkbox\" data-miss=\"" + E(x.m.code) + "\"" + (S.miss.sel[x.m.code] ? " checked" : "") + (x.mech ? "" : " disabled") + "></td><td><b>" + E(x.m.code) + "</b></td><td>" + E(x.m.name) + "</td><td>" + (x.mech ? "Mua " + x.mech.buy + " tặng " + x.mech.gift + (x.cd ? " · Cận date" : "") : '<span class="m">không đọc được</span>') + "</td><td>" + E(x.m.ngh) + '</td><td class="n">' + nf(x.m.qty) + "</td><td>" + E(x.m.state) + "</td></tr>"; }).join("") +
+      '</tbody></table></div><div class="bar"><button class="p" id="kcmiss"' + (n && !S.busy ? "" : " disabled") + ">Thêm " + n + " chương trình vào Cơ chế KM</button></div></div>";
+  }
+  function addMissing() {
+    var c = S.calc, L = window.M4LIB; if (!c || !L || S.busy) return Promise.resolve();
+    var items = missRows(c).filter(function (x) { return S.miss && S.miss.sel[x.m.code] && x.mech; }).map(function (x, i) { return { line: i + 1, code: x.m.code, name: x.m.name, group: x.cd ? "Cận date (thêm từ BC 5.1)" : "Basic (thêm từ BC 5.1)" }; });
+    if (!items.length) return Promise.resolve();
+    var p = L.proposeMechanics(items, c.month); if (!p.rows.length) { S.err = "Không tạo được dòng cơ chế nào."; render(); return Promise.resolve(); }
+    S.busy = "Đang thêm vào Cơ chế KM..."; S.err = ""; render();
+    return post("cc.import", { records: p.rows, fileName: "Thêm từ BC 5.1 " + c.file }).then(function (j) {
+      if (!j.ok) throw new Error(j.error || "Không lưu được."); S.busy = ""; S.flash = "Đã thêm " + p.rows.length + " chương trình vào Cơ chế KM tháng " + c.month + ". Bấm “Tính” để tính lại."; S.miss = null; S.calc = null; return load(S.month);
+    }).catch(function (e) { S.busy = ""; S.err = "Không thêm được: " + e.message; render(); });
   }
   function pickFile(f) {
     if (!f) return Promise.resolve(); S.calc = null; S.busy = "Đang đọc file BC 5.1 (có thể mất vài giây)..."; render();
@@ -280,6 +301,7 @@
   /* ---------- Sự kiện ---------- */
   sec.addEventListener("change", function (e) {
     var t = e.target; S.flash = null;
+    if (t.dataset && t.dataset.miss) { if (S.miss) S.miss.sel[t.dataset.miss] = t.checked; render(); return; }
     if (t.id === "kmm") { S.month = t.value; S.f = { mien: "", vung: "", q: "" }; S.page = 0; load(t.value); }
     else if (t.id === "kmi") { S.f.mien = t.value; S.f.vung = ""; S.page = 0; render(); }
     else if (t.id === "kmv") { S.f.vung = t.value; S.page = 0; render(); }
@@ -294,7 +316,7 @@
     if ((b = t.closest("th[data-sort]"))) { var k = b.dataset.sort, c = S.sort[S.view]; S.sort[S.view] = { k: k, d: c && c.k === k ? -c.d : (k === "key" ? 1 : -1) }; render(); return; }
     if ((b = t.closest("[data-page]"))) { S.page += Number(b.dataset.page); render(); return; }
     if ((b = t.closest("[data-drill]"))) { drill(b.dataset.by || "", b.dataset.drill, b.dataset.flag || ""); return; }
-    if (t.id === "kmx") exportView(); else if (t.id === "kcgo") runCalc(); else if (t.id === "kcsave") save(); else if (t.id === "kccancel") { S.calc = null; render(); }
+    if (t.id === "kmx") exportView(); else if (t.id === "kcgo") runCalc(); else if (t.id === "kcsave") save(); else if (t.id === "kcmiss") addMissing(); else if (t.id === "kccancel") { S.calc = null; render(); }
   });
   dlg.addEventListener("click", function (e) { if (e.target.closest("[data-close]")) dlg.close(); else if (e.target.id === "kdx") exportDrill(); });
   var dt; dlg.addEventListener("input", function (e) { if (e.target.id !== "kdq" || !DR) return; var v = e.target.value; clearTimeout(dt); dt = setTimeout(function () { DR.q = v; drawDrill(); }, 250); });

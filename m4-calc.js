@@ -36,7 +36,7 @@
     h = aoa[hi].map(norm);
     var col = function (keys) { for (var k = 0; k < keys.length; k++) { var j = h.indexOf(keys[k]); if (j >= 0) return j; } return -1; };
     var c = { no: col(["SO DON HANG"]), orig: col(["SO DON HANG GOC"]), sku: col(["MA SAN PHAM"]), name: col(["TEN SAN PHAM"]), kind: col(["LOAI HANG"]), qty: col(["TONG SO LUONG LE"]), codes: col(["MA KHUYEN MAI"]),
-      date: col(["NGAY DAT HANG"]), grp: col(["NHOM HANG"]), ngh: col(["NGANH HANG"]), amt: col(["DOANH SO"]), npp: col(["MA NPP"]), nppName: col(["TEN NPP"]), vung: col(["TEN VUNG"]), kh: col(["MA KH"]), khName: col(["TEN KH"]) };
+      ctn: col(["TEN CTKM"]), date: col(["NGAY DAT HANG"]), grp: col(["NHOM HANG"]), ngh: col(["NGANH HANG"]), amt: col(["DOANH SO"]), npp: col(["MA NPP"]), nppName: col(["TEN NPP"]), vung: col(["TEN VUNG"]), kh: col(["MA KH"]), khName: col(["TEN KH"]) };
     var need = { no: "Số Đơn Hàng", sku: "Mã Sản Phẩm", kind: "Loại Hàng", qty: "Tổng Số Lượng Lẻ", codes: "Mã Khuyến Mãi", date: "Ngày Đặt Hàng", npp: "Mã NPP", vung: "Tên vùng" }, errors = [];
     Object.keys(need).forEach(function (k) { if (c[k] < 0) errors.push({ line: hi + 1, msg: "Thiếu cột \"" + need[k] + "\"." }); });
     if (errors.length) return { lines: [], errors: errors };
@@ -49,7 +49,7 @@
       var dt = isoDate(x[c.date]); if (!dt) badDate++;
       var codes = str(x[c.codes]).split(",").map(str).filter(Boolean);
       var am = c.amt >= 0 ? num(x[c.amt]) : 0;
-      lines.push({ line: r + 1, no: str(x[c.no]), amt: isNaN(am) ? 0 : am, grp: c.grp >= 0 ? str(x[c.grp]) : "", ngh: c.ngh >= 0 ? str(x[c.ngh]) : "", orig: c.orig >= 0 ? str(x[c.orig]) : "", sku: str(x[c.sku]), name: c.name >= 0 ? str(x[c.name]) : "", kind: kd, qty: q, codes: codes, date: dt,
+      lines.push({ line: r + 1, no: str(x[c.no]), amt: isNaN(am) ? 0 : am, grp: c.grp >= 0 ? str(x[c.grp]) : "", ngh: c.ngh >= 0 ? str(x[c.ngh]) : "", orig: c.orig >= 0 ? str(x[c.orig]) : "", sku: str(x[c.sku]), name: c.name >= 0 ? str(x[c.name]) : "", ctn: (kd === "km" || kd === "kmret") && c.ctn >= 0 ? str(x[c.ctn]) : "", kind: kd, qty: q, codes: codes, date: dt,
         npp: str(x[c.npp]), nppName: c.nppName >= 0 ? str(x[c.nppName]) : "", vung: str(x[c.vung]), kh: c.kh >= 0 ? str(x[c.kh]) : "", khName: c.khName >= 0 ? str(x[c.khName]) : "" });
     }
     var w = [];
@@ -89,7 +89,7 @@
     });
     (opts.maps || []).forEach(function (r) { var m = mechs[r.code]; if (!m || !Number(r.active) || r.role !== "mua") return; (m.mua[r.sku] = m.mua[r.sku] || []).push({ priceSku: r.priceSku || r.sku, from: r.from || "", to: r.to || "" }); m.nMua++; });
     (opts.maps || []).forEach(function (r) { if (Number(r.active) && r.priceSku && mechs[r.code]) giftPrice[r.code + "\t" + r.sku] = r.priceSku; }); // SKU tính giá khai báo trong Mapping (vd hàng tặng T1226KM tính theo SKU gốc)
-    order.forEach(function (c) { if (!mechs[c].nMua) warnings.push({ level: "warn", msg: mechs[c].code + ": chưa có SKU 'mua' nào được bật trong Mapping, chương trình hiển thị 0 cho đến khi Admin xác nhận mapping." }); });
+    order.forEach(function (c) { if (!mechs[c].nMua) warnings.push({ level: "warn", msg: mechs[c].code + ": chưa có SKU 'mua' nào được bật trong Mapping: hàng KM vẫn lấy theo BC 5.1 (mọi SKU của mã này) nhưng chưa đối chiếu được công thức mua X tặng Y; Admin khai báo Mapping “mua” để đối chiếu và loại SKU không thuộc chương trình." }); });
 
     // 1) Gom dòng theo đơn gốc. Đơn gốc = Số Đơn Hàng (dòng bán) hoặc Số Đơn hàng Gốc (dòng trả hàng).
     var meta = {}, groups = {}, sys = {}, kmSku = {}, kmRet = {}, kmName = {}, SKM = {}, kmExcl = {}, kmNoOrig = 0, kmNeg = 0, noOrig = 0, retNet = 0, unmapped = {}, outPeriod = {}, multi = 0, skipDate = 0, outMonth = 0;
@@ -99,7 +99,7 @@
       var o = ordOf(l), mt = meta[o];
       if (l.kind === "km" || l.kind === "kmret") {
         if (l.kind === "kmret" && !mt) kmNoOrig++;
-        l.codes.forEach(function (c) { if (mechs[c]) { var k = o + "\t" + c, q = l.kind === "kmret" ? -Math.abs(l.qty) : l.qty; sys[k] = (sys[k] || 0) + q; var ks = kmSku[k] = kmSku[k] || {}; ks[l.sku] = (ks[l.sku] || 0) + q; if (l.name) kmName[l.sku] = l.name; if (l.kind === "kmret") kmRet[k] = 1; } else { unkKm[c] = (unkKm[c] || 0) + (l.kind === "kmret" ? -Math.abs(l.qty) : l.qty); } }); return; } // hàng KM thực tế = mã CTKM + mã sản phẩm + loại hàng; KH Trả Hàng KM trừ lại (luôn là số trừ dù file ghi dấu nào)
+        l.codes.forEach(function (c) { if (mechs[c]) { var k = o + "\t" + c, q = l.kind === "kmret" ? -Math.abs(l.qty) : l.qty; sys[k] = (sys[k] || 0) + q; var ks = kmSku[k] = kmSku[k] || {}; ks[l.sku] = (ks[l.sku] || 0) + q; if (l.name) kmName[l.sku] = l.name; if (l.kind === "kmret") kmRet[k] = 1; } else { var u = unkKm[c] = unkKm[c] || { q: 0, name: "", ngh: "" }; u.q += (l.kind === "kmret" ? -Math.abs(l.qty) : l.qty); if (!u.name && l.ctn) u.name = l.ctn; if (!u.ngh && l.ngh) u.ngh = l.ngh; } }); return; } // hàng KM thực tế = mã CTKM + mã sản phẩm + loại hàng; KH Trả Hàng KM trừ lại (luôn là số trừ dù file ghi dấu nào)
       if (!mt) { if (l.kind === "ret") noOrig++; if (l.kind === "ret") return; }
       mt = mt || meta[l.no]; if (!mt) return;
       var cs = l.codes.filter(function (c) { return mechs[c]; });
@@ -136,8 +136,8 @@
           if (m.nMua && !m.mua[sk]) { if (ks[sk] > 0) kmExcl[c + "\t" + sk] = (kmExcl[c + "\t" + sk] || 0) + ks[sk]; return; } // chỉ tính hàng KM của SKU nằm trong Mapping "mua" của chương trình (vd T1226KM không tính)
           if (ks[sk] < 0) { neg = true; } if (ks[sk] > 0) { kmBySku[sk] = ks[sk]; sq += ks[sk]; } });
         if (neg) kmNeg++;
-        var calcQty = giftQty; if (!sq && !calcQty) return;
-        suat = calcQty === sq ? suat : (sq > 0 ? Math.max(1, Math.round(sq / m.giftPer)) : 0); giftQty = sq; sq = calcQty;
+        var calcQty = m.nMua ? giftQty : sq; if (!sq && !calcQty) return; // chưa có Mapping "mua": không có cơ sở đối chiếu công thức nên không báo lệch
+        suat = m.nMua && calcQty === sq ? suat : (sq > 0 ? Math.max(1, Math.round(sq / m.giftPer)) : 0); giftQty = sq; sq = calcQty;
       }
       if (!suat && !sq && !giftQty) return;
       var price = null, unit = 0, amount = 0, flag = [];
@@ -200,8 +200,8 @@
     if (!(opts.prices || []).length) warnings.push({ level: "error", msg: "Chưa có Bảng giá NPP nào đang hiệu lực. Giá trị hàng KM = 0, hãy import bảng giá rồi tính lại." });
     Object.keys(unmapped).sort().forEach(function (c) { var u = unmapped[c]; warnings.push({ level: "warn", msg: c + ": có " + u.qty + " sản phẩm bán mang mã chương trình nhưng SKU chưa có trong Mapping (" + Object.keys(u.skus).slice(0, 5).join(", ") + (Object.keys(u.skus).length > 5 ? "…" : "") + "). Số này CHƯA được tính, hãy bổ sung mapping." }); });
     Object.keys(noPrice).sort().forEach(function (k) { var p = k.split("\t"); warnings.push({ level: "warn", msg: p[0] + ": thiếu giá NPP cho SKU " + p[1] + " (" + noPrice[k] + " sản phẩm hàng KM chưa có giá trị tiền). Không dùng giá của SKU hoặc NPP khác." }); });
-    var uk = Object.keys(unkKm).filter(function (c) { return Math.round(unkKm[c]) !== 0; }).sort();
-    if (bcMode && uk.length) warnings.push({ level: "warn", msg: "BC 5.1 có hàng KM của " + uk.length + " mã CTKM chưa được tính vì không nằm trong Cơ chế KM đang bật của tháng " + month + ": " + uk.slice(0, 15).map(function (c) { return c + " (" + (known[c] ? known[c] : "chưa có trong Cơ chế KM") + ", " + Math.round(unkKm[c]) + " hàng KM)"; }).join("; ") + (uk.length > 15 ? "; …" : "") + ". Vào Cấu hình / Mapping → Cơ chế KM để thêm hoặc Bật (và Mapping SKU “mua”), rồi tính lại." });
+    var uk = Object.keys(unkKm).filter(function (c) { return Math.round(unkKm[c].q) !== 0; }).sort();
+    if (bcMode && uk.length) warnings.push({ level: "warn", msg: "BC 5.1 có hàng KM của " + uk.length + " mã CTKM chưa được tính vì không nằm trong Cơ chế KM đang bật của tháng " + month + ": " + uk.slice(0, 15).map(function (c) { return c + " (" + (known[c] ? known[c] : "chưa có trong Cơ chế KM") + ", " + Math.round(unkKm[c].q) + " hàng KM)"; }).join("; ") + (uk.length > 15 ? "; …" : "") + ". Vào Cấu hình / Mapping → Cơ chế KM để thêm hoặc Bật (và Mapping SKU “mua”), rồi tính lại." });
     Object.keys(outPeriod).sort().forEach(function (c) { warnings.push({ level: "info", msg: c + ": " + outPeriod[c] + " đơn có Ngày đặt hàng ngoài thời gian chương trình (" + mechs[c].from + " → " + mechs[c].to + "), không tính." }); });
     if (bcMode && kmNoOrig) warnings.push({ level: "info", msg: kmNoOrig + " dòng KH Trả Hàng KM không tìm thấy đơn gốc trong file (đơn gốc ở kỳ khác), không trừ được." });
     if (bcMode && kmNeg) warnings.push({ level: "info", msg: kmNeg + " (đơn, chương trình) có KH Trả Hàng KM lớn hơn Hàng KM của cùng sản phẩm trong file: phần âm không được trừ thêm (tính 0)." });
@@ -216,9 +216,10 @@
     if (dsNoOrig) warnings.push({ level: "info", msg: dsNoOrig + " dòng trả hàng không tìm thấy đơn gốc trong file: doanh số trừ theo ngày của chính dòng trả hàng." });
     rows.forEach(function (r) { if (r.suat > 0) S.orders++; S.suat += r.suat; S.giftQty += r.giftQty; S.amount += r.amount; S.sysQty += r.sysQty; if (r.giftQty !== r.sysQty) S.diffOrders++; if (r.flag.indexOf("nopr") >= 0) S.missOrders++; });
     if (S.diffOrders) warnings.push({ level: "warn", msg: S.diffOrders + " (đơn, chương trình) có số hàng KM theo BC 5.1 khác số tính theo công thức mua X tặng Y (xem cột Chênh lệch)." });
-    return { rows: rows, agg: agg, summary: S, warnings: warnings, mechs: mechs, retNet: retNet };
+    var missing = bcMode ? uk.map(function (c) { var u = unkKm[c], nm = String(u.name || "").replace(/&amp;/g, "&"), i = nm.toUpperCase().indexOf(c.toUpperCase()); if (i === 0) nm = nm.slice(c.length).replace(/^\s*[-:–]\s*/, ""); return { code: c, name: nm, ngh: u.ngh, qty: Math.round(u.q), state: known[c] || "chưa có trong Cơ chế KM" }; }) : [];
+    return { rows: rows, agg: agg, summary: S, warnings: warnings, mechs: mechs, retNet: retNet, missing: missing };
   }
 
-  root.M4CALC = { ver: "1/12-a", parseBc51: parseBc51, calc: calc, priceAt: priceAt, isoDate: isoDate, norm: norm };
+  root.M4CALC = { ver: "1/12-b", inScope: function (ngh) { return !!DS_NGANH[norm(ngh)]; }, parseBc51: parseBc51, calc: calc, priceAt: priceAt, isoDate: isoDate, norm: norm };
   if (typeof module !== "undefined" && module.exports) module.exports = root.M4CALC;
 })(typeof window !== "undefined" ? window : globalThis);
