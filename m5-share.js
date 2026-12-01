@@ -26,7 +26,7 @@
   var up = $("upc"), m3up = $("m3up"), hold = null;
   if (up && m3up) {
     hold = document.createElement("div"); hold.id = "m5cttb"; hold.className = "card";
-    hold.innerHTML = '<b>Dữ liệu trưng bày (CTTB)</b><p class="sub" style="margin:4px 0 10px">BC 7.2, file doanh số và danh sách tủ đông Want Want: tải một lần, dùng cho Frozen, Tủ đông Want Want, Sữa và Shop sữa (BC 5.4 dùng chung ở khung bên trên). Tải lại file mới sẽ <b>thay</b> kết quả cũ của cùng kỳ, không cộng dồn.</p><div class="up" id="m5cup"></div><div id="m5cbar"></div><p class="sub" id="m5cst" style="margin:8px 0 0"></p>';
+    hold.innerHTML = '<b>Dữ liệu trưng bày (CTTB)</b><p class="sub" style="margin:4px 0 10px">BC 7.2, file doanh số và danh sách tủ đông Want Want: tải một lần, dùng cho Frozen, Tủ đông Want Want, Sữa và Shop sữa (BC 5.4 dùng chung ở khung bên trên). Tải lại file mới sẽ <b>thay</b> kết quả cũ của cùng kỳ, không cộng dồn.</p><div class="up" id="m5cup"></div><div id="m5cbar"></div><p class="sub" id="m5c54" style="margin:8px 0 0"></p><p class="sub" id="m5cst" style="margin:4px 0 0"></p>';
     up.insertAdjacentElement("afterend", hold);
     var box = hold.querySelector("#m5cup");
     ["m3f72", "m3fso", "m3fww"].forEach(function (id) { var i = $(id), l = i && i.closest("label"); if (l) box.appendChild(l); });
@@ -42,6 +42,7 @@
       var t = ["m3s72", "m3sso", "m3s54", "m3sww"].map(function (id) { var e = $(id); return e ? e.textContent : ""; });
       var n = ["BC 7.2", "Doanh số", "BC 5.4", "Tủ đông WW"], on = [];
       t.forEach(function (x, i) { if (x.indexOf("chưa chọn") < 0 && x) on.push(n[i]); });
+      var s54 = $("m3s54"), l = $("m5c54"); if (l && s54) { l.textContent = "BC 5.4 (Shop sữa, nhận từ ô BC 5.4 ở khung trên): " + s54.textContent; l.style.color = s54.className === "ok" || s54.textContent.indexOf("chưa chọn") >= 0 ? "" : "var(--r)"; }
       var d = $("m3dst"); if (d) d.textContent = on.length ? "Đã có: " + on.join(", ") + "." : "Chưa tải file nào.";
       var c = $("m5cst"), m = $("m3msg"), sm = $("m3smsg"); if (c) c.textContent = ((m && m.textContent) || "") + ((sm && sm.textContent) ? " " + sm.textContent : "");
     };
