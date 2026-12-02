@@ -6,7 +6,7 @@
   var K = window.M4CALC;
   var q = function (s, r) { return (r || document).querySelector(s); }, qa = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var E = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
-  var nf = function (n) { return Number(n || 0).toLocaleString("vi-VN"); }, pad = function (n) { return (n < 10 ? "0" : "") + n; };
+  var nf = function (n) { return Math.round(Number(n || 0)).toLocaleString("vi-VN"); }, pad = function (n) { return (n < 10 ? "0" : "") + n; };
   var norm = K.norm, pin = function () { var p = q("#pin"); return p ? p.value : ""; };
   var KINDS = {
     basic: { t: "CTKM Basic", d: "Số hàng KM lấy từ BC 5.1: mã CTKM + mã sản phẩm + loại hàng “Hàng KM”, trừ “KH Trả Hàng KM”. Công thức mua đủ → tặng (FLOOR(SL mua đủ ĐK ÷ SL yêu cầu) × SL tặng, tính riêng từng đơn) dùng để đối chiếu." },

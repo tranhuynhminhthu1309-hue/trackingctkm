@@ -61,6 +61,7 @@
   }
 
   /* ---------- Tra giá theo NPP + SKU + ngày (cùng quy tắc m4PriceAt ở m4_core.gs) ---------- */
+  function r2(x) { return Math.round(x * 10000) / 10000; } /* giữ 4 số lẻ để cộng dồn không lệch; làm tròn đồng khi hiển thị */
   function priceAt(prices, npp, sku, dateISO) {
     var best = null, conflict = false;
     for (var i = 0; i < prices.length; i++) {
@@ -146,14 +147,14 @@
         skl.forEach(function (sk) {
           var a0 = amount, psku = giftPrice[c + "\t" + sk] || sk, pr = priceAt(opts.prices || [], mt.npp, psku, mt.date), q = kmBySku[sk];
           if (!pr || !(Number(pr.price.priceUnit) > 0)) { if (flag.indexOf("nopr") < 0) flag.push("nopr"); noPrice[c + "\t" + psku] = (noPrice[c + "\t" + psku] || 0) + q; }
-          else { amount += Math.round(q * Number(pr.price.priceUnit)); if (pr.conflict && flag.indexOf("pconf") < 0) flag.push("pconf"); }
-          parts.push({ sk: sk, q: q, a: amount - a0 });
+          else { amount += r2(q * Number(pr.price.priceUnit)); if (pr.conflict && flag.indexOf("pconf") < 0) flag.push("pconf"); }
+          parts.push({ sk: sk, q: q, a: r2(amount - a0) });
         });
         price = skl.map(function (sk) { return giftPrice[c + "\t" + sk] || sk; }).join("+"); unit = giftQty > 0 && amount > 0 ? Math.round(amount / giftQty * 100) / 100 : 0;
       } else if (suat) {
         var rule = m.mua[top] && m.mua[top][0], psku = rule ? rule.priceSku : top, pr = priceAt(opts.prices || [], mt.npp, psku, mt.date);
         if (!pr) { flag.push("nopr"); noPrice[c + "\t" + psku] = (noPrice[c + "\t" + psku] || 0) + giftQty; }
-        else { unit = Number(pr.price.priceUnit); if (!(unit > 0)) { flag.push("nopr"); noPrice[c + "\t" + psku] = (noPrice[c + "\t" + psku] || 0) + giftQty; unit = 0; } else amount = Math.round(giftQty * unit); if (pr.conflict) flag.push("pconf"); }
+        else { unit = Number(pr.price.priceUnit); if (!(unit > 0)) { flag.push("nopr"); noPrice[c + "\t" + psku] = (noPrice[c + "\t" + psku] || 0) + giftQty; unit = 0; } else amount = r2(giftQty * unit); if (pr.conflict) flag.push("pconf"); }
         price = psku;
       }
       if (giftQty !== sq) flag.push("diff"); if (g && g.ret) flag.push("ret"); if (bcMode && kmRet[k]) flag.push("ret");
@@ -217,6 +218,7 @@
     rows.forEach(function (r) { if (r.suat > 0) S.orders++; S.suat += r.suat; S.giftQty += r.giftQty; S.amount += r.amount; S.sysQty += r.sysQty; if (r.giftQty !== r.sysQty) S.diffOrders++; if (r.flag.indexOf("nopr") >= 0) S.missOrders++; });
     if (S.diffOrders) warnings.push({ level: "warn", msg: S.diffOrders + " (đơn, chương trình) có số hàng KM theo BC 5.1 khác số tính theo công thức mua X tặng Y (xem cột Chênh lệch)." });
     var missing = bcMode ? uk.map(function (c) { var u = unkKm[c], nm = String(u.name || "").replace(/&amp;/g, "&"), i = nm.toUpperCase().indexOf(c.toUpperCase()); if (i === 0) nm = nm.slice(c.length).replace(/^\s*[-:–]\s*/, ""); return { code: c, name: nm, ngh: u.ngh, qty: Math.round(u.q), state: known[c] || "chưa có trong Cơ chế KM" }; }) : [];
+    agg.forEach(function (a) { a.amount = Math.round(a.amount * 100) / 100; }); S.amount = Math.round(S.amount * 100) / 100;
     return { rows: rows, agg: agg, summary: S, warnings: warnings, mechs: mechs, retNet: retNet, missing: missing };
   }
 
