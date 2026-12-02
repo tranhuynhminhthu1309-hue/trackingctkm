@@ -93,7 +93,7 @@
     order.forEach(function (c) { if (!mechs[c].nMua) warnings.push({ level: "warn", msg: mechs[c].code + ": chưa có SKU 'mua' nào được bật trong Mapping: hàng KM vẫn lấy theo BC 5.1 (mọi SKU của mã này) nhưng chưa đối chiếu được công thức mua X tặng Y; Admin khai báo Mapping “mua” để đối chiếu và loại SKU không thuộc chương trình." }); });
 
     // 1) Gom dòng theo đơn gốc. Đơn gốc = Số Đơn Hàng (dòng bán) hoặc Số Đơn hàng Gốc (dòng trả hàng).
-    var meta = {}, groups = {}, sys = {}, kmSku = {}, kmRet = {}, kmName = {}, SKM = {}, kmExcl = {}, kmNoOrig = 0, kmNeg = 0, noOrig = 0, retNet = 0, unmapped = {}, outPeriod = {}, multi = 0, skipDate = 0, outMonth = 0;
+    var meta = {}, groups = {}, sys = {}, kmSku = {}, kmRet = {}, kmName = {}, SKM = {}, kmExcl = {}, kmT = {}, kmNoOrig = 0, kmNeg = 0, noOrig = 0, retNet = 0, unmapped = {}, outPeriod = {}, multi = 0, skipDate = 0, outMonth = 0;
     function ordOf(l) { return (l.kind === "ret" || l.kind === "kmret") && l.orig ? l.orig : l.no; }
     lines.forEach(function (l) { if ((l.kind === "sale" || l.kind === "km") && !meta[l.no]) meta[l.no] = { date: l.date, npp: l.npp, nppName: l.nppName, vung: l.vung, kh: l.kh, khName: l.khName }; });
     lines.forEach(function (l) {
@@ -134,6 +134,7 @@
       if (bcMode) { // số hàng KM = đúng dòng Hàng KM của BC 5.1 theo (mã CTKM, mã sản phẩm), đã trừ KH Trả Hàng KM; công thức mua X tặng Y chỉ để đối chiếu
         kmBySku = {}; sq = 0; var ks = kmSku[k] || {}, neg = false;
         Object.keys(ks).sort().forEach(function (sk) {
+          if (/T\d{3,4}KM$/i.test(sk)) { if (ks[sk] > 0) kmT[c + "\t" + sk] = (kmT[c + "\t" + sk] || 0) + ks[sk]; return; } // SKU đuôi T…KM (vd 306609092603T1226KM): không tính vào SL và giá trị hàng KM
           if (m.nMua && !m.mua[sk]) { if (ks[sk] > 0) kmExcl[c + "\t" + sk] = (kmExcl[c + "\t" + sk] || 0) + ks[sk]; return; } // chỉ tính hàng KM của SKU nằm trong Mapping "mua" của chương trình (vd T1226KM không tính)
           if (ks[sk] < 0) { neg = true; } if (ks[sk] > 0) { kmBySku[sk] = ks[sk]; sq += ks[sk]; } });
         if (neg) kmNeg++;
@@ -206,6 +207,7 @@
     Object.keys(outPeriod).sort().forEach(function (c) { warnings.push({ level: "info", msg: c + ": " + outPeriod[c] + " đơn có Ngày đặt hàng ngoài thời gian chương trình (" + mechs[c].from + " → " + mechs[c].to + "), không tính." }); });
     if (bcMode && kmNoOrig) warnings.push({ level: "info", msg: kmNoOrig + " dòng KH Trả Hàng KM không tìm thấy đơn gốc trong file (đơn gốc ở kỳ khác), không trừ được." });
     if (bcMode && kmNeg) warnings.push({ level: "info", msg: kmNeg + " (đơn, chương trình) có KH Trả Hàng KM lớn hơn Hàng KM của cùng sản phẩm trong file: phần âm không được trừ thêm (tính 0)." });
+    Object.keys(kmT).sort().forEach(function (k) { var p = k.split("\t"); warnings.push({ level: "info", msg: p[0] + ": không tính " + kmT[k] + " hàng KM của SKU " + p[1] + " (mã đuôi T…KM, không tính vào số lượng và giá trị hàng KM)." }); });
     Object.keys(kmExcl).sort().forEach(function (k) { var p = k.split("\t"); warnings.push({ level: "info", msg: p[0] + ": không tính " + kmExcl[k] + " hàng KM của SKU " + p[1] + " vì SKU này không nằm trong Mapping “mua” của chương trình (chỉ tính SKU đúng sản phẩm của chương trình)." }); });
     if (noOrig) warnings.push({ level: "info", msg: noOrig + " dòng trả hàng không tìm thấy đơn gốc trong file (đơn gốc ở kỳ khác), không trừ được." });
     if (multi) warnings.push({ level: "info", msg: multi + " dòng thuộc nhiều chương trình Basic/Cận date cùng SKU: chỉ tính cho chương trình ưu tiên cao hơn." });
