@@ -246,18 +246,18 @@
       S.calc = { month: mo, R: R, file: S.file.name }; S.busy = ""; render();
     }).catch(function (e) { S.busy = ""; S.err = "Không tính được: " + e.message; render(); });
   }
-  function save() {
-    var c = S.calc; if (!c || S.busy) return Promise.resolve(); var R = c.R;
+  function save(noSku) {
+    var c = S.calc; if (!c || S.busy) return Promise.resolve(); var R = c.R, AGG = noSku ? R.agg.filter(function (x) { return x.lv !== "sku"; }) : R.agg; // noSku: Apps Script bản cũ chưa nhận cấp "sku" → lưu phần còn lại
     if (!R.summary.programs) { S.err = "Chưa có chương trình nào để lưu."; render(); return Promise.resolve(); }
     S.err = ""; var step = function (t) { S.busy = t; render(); }; step("Đang bắt đầu lưu...");
-    return post("km.begin", { month: c.month, file: c.file, summary: R.summary, warnings: R.warnings, nAgg: R.agg.length, nOrd: R.rows.length }).then(function (b) {
+    return post("km.begin", { month: c.month, file: c.file, summary: R.summary, warnings: R.warnings, nAgg: AGG.length, nOrd: R.rows.length }).then(function (b) {
       if (!b.ok) throw new Error(b.error || "Không bắt đầu lưu được."); var jobs = [], N = 2500;
-      for (var i = 0; i < R.agg.length; i += N) jobs.push(["kma", R.agg.slice(i, i + N)]); for (i = 0; i < R.rows.length; i += N) jobs.push(["kmo", R.rows.slice(i, i + N)]);
+      for (var i = 0; i < AGG.length; i += N) jobs.push(["kma", AGG.slice(i, i + N)]); for (i = 0; i < R.rows.length; i += N) jobs.push(["kmo", R.rows.slice(i, i + N)]);
       var p = Promise.resolve(); jobs.forEach(function (j, ix) { p = p.then(function () { step("Đang lưu " + (ix + 1) + "/" + jobs.length + "..."); return post("km.put", { runId: b.runId, table: j[0], rows: j[1] }).then(function (r) { if (!r.ok) throw new Error(r.error || "Lưu dở dang."); }); }); });
       return p.then(function () { step("Đang kiểm tra tổng và áp dụng..."); return post("km.commit", { runId: b.runId }); }).then(function (r) {
         if (!r.ok) { post("km.discard", { runId: b.runId }); throw new Error(r.error || "Không áp dụng được."); } return r;
       }, function (e) { post("km.discard", { runId: b.runId }); throw e; });
-    }).then(function (r) { S.flash = "Đã lưu kết quả tháng " + r.month + " (phiên bản " + r.ver + ")."; S.calc = null; S.file = null; S.month = c.month; var hadSku = R.agg.some(function (x) { return x.lv === "sku"; }); return load(c.month).then(function () { if (hadSku && S.data && !(S.data.agg || []).some(function (x) { return x.lv === "sku"; })) { S.err = "Đã lưu nhưng máy chủ chưa lưu số liệu “Theo sản phẩm KM”: Apps Script đang chạy bản cũ. Hãy dán lại m4_core.gs và m4.gs rồi Deploy bản mới, sau đó tính lại và lưu."; render(); } }); }).catch(function (e) { S.busy = ""; S.err = "Chưa lưu được, dữ liệu cũ vẫn giữ nguyên: " + e.message; render(); });
+    }).then(function (r) { S.flash = "Đã lưu kết quả tháng " + r.month + " (phiên bản " + r.ver + ")."; S.calc = null; S.file = null; S.month = c.month; var hadSku = R.agg.some(function (x) { return x.lv === "sku"; }); if (noSku) S.flash += " (chưa lưu “Theo sản phẩm KM”: Apps Script đang chạy bản cũ, hãy dán lại m4_core.gs + m4.gs rồi Deploy phiên bản mới)"; return load(c.month).then(function () { if (hadSku && S.data && !(S.data.agg || []).some(function (x) { return x.lv === "sku"; })) { S.err = "Đã lưu nhưng máy chủ chưa lưu số liệu “Theo sản phẩm KM”: Apps Script đang chạy bản cũ. Hãy dán lại m4_core.gs và m4.gs rồi Deploy bản mới, sau đó tính lại và lưu."; render(); } }); }).catch(function (e) { S.busy = ""; if (!noSku && /Cấp tổng hợp không hợp lệ/.test(e.message) && R.agg.some(function (x) { return x.lv === "sku"; })) return save(true); S.err = "Chưa lưu được, dữ liệu cũ vẫn giữ nguyên: " + e.message; render(); });
   }
 
   /* ---------- Chi tiết từng đơn ---------- */
