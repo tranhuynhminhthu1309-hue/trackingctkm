@@ -222,7 +222,7 @@
     var p = L.proposeMechanics(items, c.month); if (!p.rows.length) { S.err = "Không tạo được dòng cơ chế nào."; render(); return Promise.resolve(); }
     S.busy = "Đang thêm vào Cơ chế KM..."; S.err = ""; render();
     return post("cc.import", { records: p.rows, fileName: "Thêm từ BC 5.1 " + c.file }).then(function (j) {
-      if (!j.ok) throw new Error(j.error || "Không lưu được."); S.busy = ""; S.flash = "Đã thêm " + p.rows.length + " chương trình vào Cơ chế KM tháng " + c.month + ". Bấm “Tính” để tính lại."; S.miss = null; S.calc = null; return load(S.month);
+      if (!j.ok) throw new Error(j.error || "Không lưu được."); S.busy = ""; S.flash = "Đã thêm " + p.rows.length + " chương trình vào Cơ chế KM tháng " + c.month + " và tính lại bên dưới. Kiểm tra rồi bấm “Lưu kết quả”."; S.miss = null; S.calc = null; return load(S.month).then(function () { return runCalc(c.month); });
     }).catch(function (e) { S.busy = ""; S.err = "Không thêm được: " + e.message; render(); });
   }
   function pickFile(f) {
