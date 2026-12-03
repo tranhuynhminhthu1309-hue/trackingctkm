@@ -11,7 +11,7 @@
 
   /* Cây menu. kind: old = màn hình số suất cũ; m3 = Tính suất CTTB; m4 = module M4; ph = trang tạm (chưa làm); data = quản lý dữ liệu */
   var MENU = [
-    { k: "dash", t: "Dashboard tổng quan", kind: "ph" },
+    { k: "dash", t: "Dashboard tổng quan", kind: "ns" },
     { k: "tb", t: "Thông báo CTKM", kind: "m4", v: "m4tb" },
     { k: "gia", t: "Bảng giá NPP", kind: "m4", v: "m4gia" },
     { k: "ctkm", t: "CTKM", sub: [
@@ -85,8 +85,10 @@
     CUR = { k: k, s: s || "" };
     ph.hidden = true; note.hidden = true; body("");
     if (window.M4KM) window.M4KM.hide();
+    if (window.M6) window.M6.hide();
     legacyClick("old"); // luôn về trạng thái sạch trước: ẩn M3/M4, hiện màn cũ
-    if (it.kind === "ph") { document.body.classList.add("m3on"); phPage(it.k === "dash" ? "dash" : it.k); }
+    if (it.kind === "ns") { document.body.classList.add("m3on"); if (window.M6) window.M6.show(); else phPage("dash"); }
+    else if (it.kind === "ph") { document.body.classList.add("m3on"); phPage(it.k === "dash" ? "dash" : it.k); }
     else if (it.kind === "km") { if (window.M4KM) { document.body.classList.add("m3on"); window.M4KM.show(it.km); } else { document.body.classList.add("m3on"); phPage(it.k); } }
     else if (it.kind === "m4") legacyClick(it.v);
     else if (it.kind === "m3") { legacyClick("m3"); var f = q("#m3fp"); if (f) { f.value = it.prog; f.dispatchEvent(new Event("change", { bubbles: true })); } }

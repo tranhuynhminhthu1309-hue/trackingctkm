@@ -114,6 +114,20 @@
     return str(v);
   }
 
-  root.M4LIB = { parsePriceAoa: parsePriceAoa, parseCtkmAoa: parseCtkmAoa, parseMechanic: parseMechanic, parseDateRange: parseDateRange, proposeMechanics: proposeMechanics, parseTemplateAoa: parseTemplateAoa, excelDate: excelDate, norm: norm, str: str };
+
+  /** File ngân sách được duyệt: Tháng | Nhóm ngân sách | Ngân sách được duyệt | Ghi chú (cột A có thể trống). Trả về records cho ns.import (server kiểm tra lại). */
+  function parseBudgetAoa(aoa) {
+    var hi = findHeader(aoa, ["THANG", "NHOM", "NGAN SACH"]);
+    if (hi < 0) return { records: [], errors: [{ line: 0, msg: "Không tìm thấy các cột Tháng / Nhóm ngân sách / Ngân sách được duyệt." }] };
+    var h = aoa[hi].map(norm), cm = colOf(h, ["THANG"]), cc = colOf(h, ["NHOM"]), cb = colOf(h, ["DUYET", "NGAN SACH"], cc + 1), cn = colOf(h, ["GHI CHU"]), recs = [];
+    if (cb < 0) cb = colOf(h, ["NGAN SACH"], cc + 1);
+    for (var i = hi + 1; i < aoa.length; i++) {
+      var r = aoa[i] || []; if (!str(r[cm]) && !str(r[cc]) && !str(r[cb])) continue;
+      var d = excelDate(r[cm]); recs.push({ line: i + 1, month: d.length >= 7 ? d.slice(0, 7) : d, cat: str(r[cc]), budget: typeof r[cb] === "number" ? r[cb] : str(r[cb]).replace(/[.,\s]/g, ""), note: cn >= 0 ? str(r[cn]) : "" });
+    }
+    return { records: recs, errors: [] };
+  }
+
+  root.M4LIB = { parseBudgetAoa: parseBudgetAoa, parsePriceAoa: parsePriceAoa, parseCtkmAoa: parseCtkmAoa, parseMechanic: parseMechanic, parseDateRange: parseDateRange, proposeMechanics: proposeMechanics, parseTemplateAoa: parseTemplateAoa, excelDate: excelDate, norm: norm, str: str };
   if (typeof module !== "undefined" && module.exports) module.exports = root.M4LIB;
 })(typeof window !== "undefined" ? window : globalThis);
