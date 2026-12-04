@@ -11,28 +11,32 @@
 
   /* Cây menu. kind: old = màn hình số suất cũ; m3 = Tính suất CTTB; m4 = module M4; ph = trang tạm (chưa làm); data = quản lý dữ liệu */
   var MENU = [
-    { k: "dash", t: "Dashboard tổng quan", kind: "ns" },
-    { k: "tb", t: "Thông báo CTKM", kind: "m4", v: "m4tb" },
-    { k: "gia", t: "Bảng giá NPP", kind: "m4", v: "m4gia" },
+    { k: "dash", t: "Tổng quan", kind: "ns" },
+    { k: "tb", t: "Thông báo", kind: "m4", v: "m4tb" },
+    { k: "gia", t: "Bảng giá", kind: "m4", v: "m4gia" },
     { k: "ctkm", t: "CTKM", sub: [
       { k: "basic", t: "CTKM Basic", kind: "km", km: "basic" },
       { k: "ontop", t: "CTKM On top", kind: "old", tab: "CTKM" },
       { k: "candate", t: "CTKM Cận date", kind: "km", km: "clear_date" }] },
-    { k: "cttl", t: "CTTL", sub: [
-      { k: "si", t: "Shop sỉ", kind: "old", tab: "CTTL", chip: "si" },
-      { k: "sua", t: "Shop sữa", kind: "old", tab: "CTTL", chip: "sua" }] },
+    { k: "si", t: "Shop sỉ", kind: "old", tab: "CTTL", chip: "si" },
+    { k: "sua", t: "Shop sữa", sub: [
+      { k: "cttl", t: "CTTL Shop sữa", kind: "old", tab: "CTTL", chip: "sua" },
+      { k: "cttb", t: "CTTB Shop sữa", kind: "m3", prog: "shop" }] },
     { k: "cttb", t: "CTTB", sub: [
-      { k: "all", t: "Tất cả", kind: "m3", prog: "" },
       { k: "fz", t: "Frozen", kind: "m3", prog: "fz" },
       { k: "ww", t: "Tủ đông Want Want", kind: "m3", prog: "ww" },
-      { k: "sua", t: "Sữa", kind: "m3", prog: "sua" },
-      { k: "shop", t: "Shop sữa", kind: "m3", prog: "shop" }] },
+      { k: "sua", t: "Sữa các loại", kind: "m3", prog: "sua" }] },
+    { k: "sampling", t: "Sampling", kind: "ph" },
     { k: "data", t: "Quản lý dữ liệu", kind: "data" },
     { k: "cfg", t: "Cấu hình / Mapping", kind: "m4", v: "m4cfg" }
   ];
+  /* Đường dẫn (#...) của bản menu cũ vẫn mở đúng màn mới */
+  var ALIAS = { "cttl": ["si", ""], "cttl/si": ["si", ""], "cttl/sua": ["sua", "cttl"], "cttb/all": ["cttb", "fz"], "cttb/shop": ["sua", "cttb"] };
+  function alias(k, s) { var a = ALIAS[k + (s ? "/" + s : "")] || (s ? null : ALIAS[k]); return a ? { k: a[0], s: a[1] } : { k: k, s: s || "" }; }
   var PH = {
     dash: { t: "Dashboard tổng quan ngân sách", p: "Phase 4", d: "Tổng hợp ngân sách 6 nhóm (KM bằng hàng, KM chiết khấu, Clear date, Shop sỉ, Shop sữa, Trưng bày) theo tháng: ngân sách được duyệt, thực chi, chênh lệch, cảnh báo và xem chi tiết từng dòng." },
     basic: { t: "CTKM Basic", p: "Phase 2", d: "Số suất và giá trị hàng KM của 8 chương trình Basic, tính theo từng đơn hàng: FLOOR(SL mua đủ điều kiện ÷ SL yêu cầu) × SL tặng, đếm số đơn khác nhau, đơn trả hàng trừ vào đơn gốc, giá theo ngày đặt hàng." },
+    sampling: { t: "Sampling", p: "bước sau", d: "Chương trình Sampling (phát mẫu thử) sẽ được bổ sung và tính ở bước tiếp theo." },
     candate: { t: "CTKM Cận date", p: "Phase 2", d: "Cận date HTS (2 tặng 1 lốc, 1 lốc = 4 hộp) và Thạch Jelly (2 tặng 1 túi), tính theo từng đơn như Basic. Mã chưa phát sinh đơn hàng hiển thị bằng 0." }
   };
   var CUR = null, SUB = {}; // SUB: nhóm -> mục con đang chọn
@@ -77,6 +81,7 @@
       (key === "dash" ? '<p class="sub">Trong lúc chờ, mở nhanh các màn hình đã có:</p><div class="go">' + links.map(function (x) { return '<button data-go="' + x[0] + '"><b>' + E(x[1]) + "</b><span>" + E(x[2]) + "</span></button>"; }).join("") + "</div>" : "") + "</div>";
   }
   function go(k, s, quiet) {
+    var al = alias(k, s); k = al.k; s = al.s;
     var m = find(k); if (!m) { k = "dash"; m = find(k); }
     if (m.sub && !s) s = SUB[k] || m.sub[0].k;
     var it = s ? find(k, s) : m; if (!it) return;
@@ -104,7 +109,7 @@
 
   nav.addEventListener("click", function (e) { var b = e.target.closest("button"); if (b && b.dataset.k) go(b.dataset.k, b.dataset.s || ""); });
   ph.addEventListener("click", function (e) { var b = e.target.closest("[data-go]"); if (!b) return; var p = b.dataset.go.split("|"); go(p[0], p[1] || ""); });
-  window.addEventListener("hashchange", function () { var p = location.hash.replace(/^#/, "").split("/"); if (find(p[0]) && (!CUR || CUR.k !== p[0] || (p[1] && CUR.s !== p[1]))) go(p[0], p[1] || "", true); });
+  window.addEventListener("hashchange", function () { var p = location.hash.replace(/^#/, "").split("/"), al = alias(p[0], p[1] || ""); if (find(al.k) && (!CUR || CUR.k !== al.k || (al.s && CUR.s !== al.s))) go(al.k, al.s, true); });
   /* Tài khoản chỉ xem: ẩn/hiện mục Quản lý dữ liệu khi quyền thay đổi (sau khi nhập PIN) */
   if (upc && window.MutationObserver) new MutationObserver(function () { if (CUR && CUR.k === "data" && !canData()) go("dash"); else draw(); }).observe(upc, { attributes: true, attributeFilter: ["hidden"] });
   /* Dữ liệu số suất tải xong sau khi menu đã chọn (màn hình hiện muộn): áp lại tab/bộ lọc đã chọn */
@@ -112,5 +117,5 @@
   var oldAuth = window.m3Auth; window.m3Auth = function () { if (oldAuth) oldAuth(); draw(); };
 
   var h0 = location.hash.replace(/^#/, "").split("/");
-  go(find(h0[0]) ? h0[0] : "dash", h0[1] || "", true);
+  var a0 = alias(h0[0], h0[1] || ""); go(find(a0.k) ? a0.k : "dash", a0.s, true);
 })();

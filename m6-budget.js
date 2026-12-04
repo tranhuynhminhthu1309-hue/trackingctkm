@@ -27,8 +27,13 @@
 
   /* ---------- API ---------- */
   function chk(j) { if (j && j.authError && window.showLogin) window.showLogin(j.error); return j; }
-  function get(act, params) { return fetch(API_URL + "?mod=m4&act=" + encodeURIComponent(act) + "&pin=" + encodeURIComponent(pin()) + (params || "") + "&t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(chk); }
-  function post(act, b) { return fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ pin: pin(), mod: "m4", act: act }, b)) }).then(function (r) { return r.json(); }).then(chk); }
+  var GC = {}; // bộ nhớ đệm 45 giây cho các lần đọc giống hệt nhau (ns.init, init, km.init, cn.get); xóa khi ghi dữ liệu hoặc bấm Tải lại
+  function get(act, params) {
+    var key = act + "|" + (params || "") + "|" + pin(), c = GC[key]; if (c && Date.now() - c.at < 45000) return c.p;
+    var p = fetch(API_URL + "?mod=m4&act=" + encodeURIComponent(act) + "&pin=" + encodeURIComponent(pin()) + (params || "") + "&t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(chk).then(function (j) { if (!j || j.ok === false) delete GC[key]; return j; }, function (e) { delete GC[key]; throw e; });
+    GC[key] = { at: Date.now(), p: p }; return p;
+  }
+  function post(act, b) { GC = {}; return fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ pin: pin(), mod: "m4", act: act }, b)) }).then(function (r) { return r.json(); }).then(chk); }
   function getCttb(m) { return fetch(API_URL + "?mod=cttb&thang=" + encodeURIComponent(m) + "&pin=" + encodeURIComponent(pin()) + "&t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(chk); }
   function readAoa(f) { return typeof window.readFile === "function" ? window.readFile(f) : f.arrayBuffer().then(function (b) { var wb = XLSX.read(b, { type: "array" }); return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "" }); }); }
   function xl(sheets, name) { var wb = XLSX.utils.book_new(); sheets.forEach(function (s) { XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(s[1]), String(s[0]).replace(/[\\\/?*\[\]:]/g, " ").slice(0, 31)); }); XLSX.writeFile(wb, name + ".xlsx"); }
@@ -53,18 +58,18 @@
   function closesOf(m) { var o = null; ((S.ns && S.ns.closes) || []).forEach(function (x) { if (x.month === m) { o = o || { ver: x.ver, at: x.at, by: x.by, byCat: {} }; C.CATS.forEach(function (c) { if (c.n === x.cat) o.byCat[c.k] = x; }); } }); return o; }
   function computeMonth(m) {
     if (S.cache[m]) return Promise.resolve(S.cache[m]);
-    return Promise.all([get("km.init", "&thang=" + encodeURIComponent(m)), getCttb(m), get("cn.get", "&thang=" + encodeURIComponent(m)).catch(function () { return null; })]).then(function (r) {
-      var km = r[0] || {}, ct = r[1] || {}, cnr = r[2] && r[2].ok && r[2].month === m ? r[2].rows || [] : []; if (km.ok === false && km.authError) throw new Error(km.error || "Cần đăng nhập.");
+    return Promise.all([get("km.init", "&thang=" + encodeURIComponent(m)), getCttb(m), get("cn.get", "&thang=" + encodeURIComponent(m)).catch(function () { return null; }), ensureOld(m)]).then(function (r) {
+      var km = r[0] || {}, ct = r[1] || {}, old = r[3], cnr = r[2] && r[2].ok && r[2].month === m ? r[2].rows || [] : []; if (km.ok === false && km.authError) throw new Error(km.error || "Cần đăng nhập.");
       var run = km.ok && km.run && km.month === m ? km.run : null, rows = ct.ok && ct.thang === m ? (ct.rows || []) : [];
-      return ensureOld(m).then(function (old) {
+      return (function () {
         var inp = { month: m, basic: { agg: run ? km.agg : [], run: run }, clear: { agg: run ? km.agg : [], run: run }, old: old, cttb: { rows: rows, has: rows.some(function (x) { return x[0] !== "META"; }) }, prices: S.gia || [], cfg: S.ns.cfg, priceAt: K.priceAt, quarter: false, cn: { rows: cnr } };
         var res = C.monthResult(inp), ck = old ? C.oldGroups(old.rows, old.names, old.T).suaCk : null;
         return (S.cache[m] = { res: res, suaCk: ck, hasOld: !!old, at: new Date() });
-      });
+      })();
     });
   }
   function loadAll(force) {
-    if (force) S.cache = {};
+    if (force) { S.cache = {}; GC = {}; if (window.clearMonthCache) window.clearMonthCache(); }
     S.busy = "Đang tải số liệu..."; S.err = ""; S.loadedPin = pin(); render();
     return Promise.all([get("ns.init"), get("init"), get("km.init", "")]).then(function (r) {
       var ns = r[0], gi = r[1], km = r[2];
@@ -75,17 +80,28 @@
       return compute();
     }).catch(function (e) { S.busy = ""; S.err = "Không kết nối được máy chủ: " + e.message; render(); });
   }
+  function analysisFor(pm, prevC) {
+    var pg = prevC && prevC.hasOld ? C.withBudget(prevC.res, budgetsOf(pm)) : null, an = {};
+    S.res.groups.forEach(function (g, i) { an[g.k] = C.analyze(g, pg ? pg[i] : null, pm); }); S.res.an = an; S.res.prevMonth = pm;
+  }
   function compute() {
     if (!S.month) { S.busy = ""; S.res = null; render(); return Promise.resolve(); }
     S.busy = "Đang tính tháng " + S.month + "..."; render();
-    var ms = S.view === "quarter" ? C.quarterOf(S.month) : [S.month], out = [], chain = Promise.resolve(), pm = C.prevMonth(S.month), prevC = null;
-    if (S.view !== "quarter") chain = chain.then(function () { S.busy = "Đang đọc số liệu tháng trước (" + pm + ") để so sánh..."; render(); return computeMonth(pm); }).then(function (c) { prevC = c; }, function () { prevC = null; }); // tháng trước tính trước, tháng chọn tính sau để màn cũ dừng ở tháng đang xem
+    var ms = S.view === "quarter" ? C.quarterOf(S.month) : [S.month], out = [], chain = Promise.resolve(), cur = S.month, pm = C.prevMonth(cur);
+    ms.forEach(function (m) { // tải trước các lời gọi máy chủ của mọi tháng cùng lúc (đọc song song); phần nạp màn Số suất cũ vẫn tuần tự vì dùng chung biến của màn cũ
+      get("km.init", "&thang=" + encodeURIComponent(m)).catch(function () {}); get("cn.get", "&thang=" + encodeURIComponent(m)).catch(function () {}); });
     ms.forEach(function (m) { chain = chain.then(function () { S.busy = "Đang đọc số liệu tháng " + m + "..."; render(); return computeMonth(m); }).then(function (c) { out.push({ month: m, c: c }); }); });
     return chain.then(function () {
       var list = out.map(function (x) { return { month: x.month, groups: C.withBudget(x.c.res, budgetsOf(x.month)) }; });
       S.res = S.view === "quarter" ? { groups: C.combine(list, { suaCk: (out.filter(function (x) { return x.c.suaCk && x.c.suaCk.full; })[0] || { c: {} }).c.suaCk || null }), months: ms, hasOld: out.every(function (x) { return x.c.hasOld; }) } : { groups: list[0].groups, months: ms, hasOld: out[0].c.hasOld };
-      if (S.view !== "quarter") { var pg = prevC && prevC.hasOld ? C.withBudget(prevC.res, budgetsOf(pm)) : null, an = {}; S.res.groups.forEach(function (g, i) { an[g.k] = C.analyze(g, pg ? pg[i] : null, pm); }); S.res.an = an; S.res.prevMonth = pm; }
-      S.busy = ""; render();
+      S.busy = "";
+      if (S.view === "quarter") { render(); return; }
+      var need = S.res.groups.some(function (g) { return g.level === "over" || g.level === "warn"; });
+      if (!need) { analysisFor(pm, null); render(); return; } // không nhóm nào vượt/sát ngân sách: không cần đọc tháng trước
+      S.res.an = {}; S.res.prevMonth = pm; S.res.anBusy = true; render(); // hiện kết quả ngay, phân tích điền sau
+      return computeMonth(pm).then(function (c) { return c; }, function () { return null; }).then(function (pc) {
+        return ensureOld(cur).then(function () { return pc; }); // đưa màn cũ về lại tháng đang xem
+      }).then(function (pc) { if (S.month !== cur || S.view === "quarter" || !S.res) return; analysisFor(pm, pc); S.res.anBusy = false; render(); });
     }).catch(function (e) { S.busy = ""; S.err = "Không tính được: " + e.message; render(); });
   }
 
@@ -105,7 +121,7 @@
     var an = (S.res && S.res.an) || {}, bad = gs.filter(function (g) { return g.level === "over" || g.level === "warn"; });
     if (!bad.length) return '<div class="card"><b>Phân tích vượt ngân sách</b><p class="nt">Không có nhóm nào vượt hoặc sát ngân sách (≥ 90%) trong tháng này.</p></div>';
     return '<div class="card" id="m6an"><b>Phân tích vì sao vượt / sát ngân sách</b> <span class="nt">(so với tháng ' + E(S.res.prevMonth) + ')</span>' + bad.map(function (g) {
-      var lv = LV[g.level] || LV.missing; return '<div style="margin-top:10px"><b>' + E(g.n) + '</b> <span class="chip ' + lv[2] + '">' + lv[0] + " " + lv[1] + "</span>" + anHtml(an[g.k], false) + '<button class="m6ad" data-g="' + g.k + '">Xem bảng chi tiết</button></div>'; }).join("") + "</div>";
+      var lv = LV[g.level] || LV.missing; return '<div style="margin-top:10px"><b>' + E(g.n) + '</b> <span class="chip ' + lv[2] + '">' + lv[0] + " " + lv[1] + "</span>" + (an[g.k] ? anHtml(an[g.k], false) : '<p class="nt"><span class="sp2"></span>Đang đọc số liệu tháng trước để phân tích...</p>') + '<button class="m6ad" data-g="' + g.k + '">Xem bảng chi tiết</button></div>'; }).join("") + "</div>";
   }
   function render() {
     var canEdit = !!(S.ns && S.ns.auth && S.ns.auth.canEdit), h = '<h2 style="margin:0 0 4px">Dashboard tổng quan ngân sách</h2><p class="sub" style="margin:0 0 12px">6 nhóm ngân sách: số được duyệt so với số thực chi tính từ các module (không đổi công thức). Số chưa chốt là <b>tạm tính</b>; bấm <b>Chốt số</b> để lưu ảnh chụp.</p>';

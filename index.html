@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Theo dõi số suất CTKM & CTTL</title>
+<title>Tổng hợp chương trình ngành nước</title>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
 :root{--bg:#f5f6f4;--card:#fff;--ink:#16231f;--mute:#62706b;--line:#dde2de;--acc:#1f5f4a;--g:#1f8a4c;--y:#c98a00;--r:#c8372d;--gb:#e1f3e8;--yb:#fbf0cf;--rb:#fbe1de;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101815;--card:#18231f;--ink:#e8efeb;--mute:#93a39c;--line:#2a3a34;--acc:#5fc79d;--gb:#17382a;--yb:#3a3015;--rb:#43201d}}
@@ -64,7 +64,7 @@ body.m3on #intro,body.m3on #sync,body.m3on #upc,body.m3on #warns,body.m3on #out{
 #m3 .fb select{min-width:0;max-width:min(100%,280px)}
 @media (max-width:640px){#m3 .fb select{flex:1 1 45%;max-width:100%}}
 </style></head><body><main>
-<h1>Theo dõi số suất CTKM & CTTL</h1>
+<h1>Tổng hợp chương trình ngành nước</h1>
 <p class="sub" id="intro">Tải 3 file hằng tháng, web tự đếm số suất thực tế và so với định biên theo từng vùng. Dữ liệu được lưu vào Google Sheet riêng, mỗi tháng một bộ, xem lại được các tháng cũ. <b>Bản web 14/11/2026 · có On top Yogurt.</b></p>
 
 <div class="seg" id="mnav"><button data-v="old" class="on">Số suất CTKM &amp; CTTL</button><button data-v="m3">Tính suất CTTB</button></div>
@@ -300,11 +300,16 @@ function render(){applySua();var old=OLDR();GL.k78=old?"On top Frozen 78ml (500K
   $("#tb").innerHTML=rs.length?h:'<tr><td colspan="9" class="empty">Không có dòng nào khớp bộ lọc.</td></tr>'}
 $("#tb").onclick=function(e){var b=e.target.closest(".lk");if(b)openDetail(CUR[+b.dataset.i])};
 var SG={k5:function(g){return g.indexOf("500K")>=0&&g.indexOf("FROZEN")>=0},k1:function(g){return g.indexOf("1 TRIEU")>=0&&g.indexOf("FROZEN")>=0},stc:function(g){return g.indexOf("ON TOP STC")>=0},oa:function(g){return g.indexOf("ON TOP")>=0&&g.indexOf("OPAO")>=0},opao:function(g){return g.indexOf("ON TOP")>=0&&g.indexOf("OPAO")>=0},adca:function(g){return g.indexOf("ON TOP")>=0&&g.indexOf("ADCA")>=0},yo:function(g){return g.indexOf("ON TOP")>=0&&(g.indexOf("YOGURT")>=0||g.indexOf("SUA CHUA")>=0)}};
-var SQ={},THANGS=[];
+var SQ={},THANGS=[],MC={};
+/* Bộ nhớ đệm theo tháng: cùng một tháng không tải lại nhiều lần (Dashboard, đổi tab, Quý). Xóa khi có người lưu dữ liệu mới (ping) hoặc khi chính mình lưu. */
+window.clearMonthCache=function(){MC={}};
+function getMonth(t,force){var k=t||"latest";if(!force&&MC[k])return MC[k];
+  var p=fetch(API_URL+"?pin="+encodeURIComponent($("#pin").value)+"&thang="+encodeURIComponent(k)+"&t="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){if(!j||!j.ok)delete MC[k];else if(k==="latest"&&j.thang)MC[j.thang]=p;return j},function(e){delete MC[k];throw e});
+  return MC[k]=p}
 function curMonth(){return STAGE?$("#thang").value:$("#fth").value}
 function loadQuarter(){var cm=curMonth(),y=cm.slice(0,4);SQ={};
   return Promise.all(THANGS.filter(function(m){return m!==cm&&m.slice(0,4)===y&&/-(10|11|12)$/.test(m)}).map(function(m){
-    return fetch(API_URL+"?pin="+encodeURIComponent($("#pin").value)+"&thang="+encodeURIComponent(m)+"&t="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
+    return getMonth(m).then(function(j){
       if(j.ok&&j.cttl)SQ[m]=j.cttl.filter(function(r){return r[1]==="sua"}).map(function(r){return{vk:V(r[0]),v:r[0],p:"sua",k:String(r[2]),kn:r[3],mp:String(r[4]),np:r[5],ds:+r[7]||0}})}).catch(function(){})})).then(function(){if(!$("#out").hidden&&ROWS.length)render()})}
 function ckRate(p,m,ds){ // Shop sỉ: mức A (1) 5% từ 10 triệu, mức B (2) 3% từ 4 triệu, theo doanh số tích lũy tháng · Shop sữa: tích lũy 3 tháng 10-11-12, từ 12tr 3%, 25tr 4%, 50tr 5%
   if(p==="si")return m==="1"?(ds>=10e6?.05:0):m==="2"?(ds>=4e6?.03:0):0;
@@ -377,10 +382,10 @@ var PK="ctkm_pin";
 function storedPin(){try{return localStorage.getItem(PK)||sessionStorage.getItem(PK)||""}catch(e){return ""}}
 $("#pin").value=storedPin();
 function showLogin(msg){try{localStorage.removeItem(PK);sessionStorage.removeItem(PK)}catch(e){}$("#lgm").textContent=msg||"";$("#out").hidden=true;if(!$("#lg").open)$("#lg").showModal();$("#lgp").focus()}
-$("#lgb").onclick=function(){var p=$("#lgp").value.trim();if(!p)return;$("#pin").value=p;try{($("#lgr").checked?localStorage:sessionStorage).setItem(PK,p)}catch(e){}$("#lgp").value="";$("#lg").close();loadServer("latest")};
+$("#lgb").onclick=function(){var p=$("#lgp").value.trim();if(!p)return;$("#pin").value=p;try{($("#lgr").checked?localStorage:sessionStorage).setItem(PK,p)}catch(e){}$("#lgp").value="";$("#lg").close();MC={};loadServer("latest",true)};
 $("#lgp").onkeydown=function(e){if(e.key==="Enter")$("#lgb").onclick()};
 $("#lg").oncancel=function(e){e.preventDefault()};
-function logout(){try{localStorage.removeItem(PK);sessionStorage.removeItem(PK)}catch(e){}$("#pin").value="";$("#out").hidden=true;if(window.m3Auth)window.m3Auth();$("#lgm").textContent="";$("#lg").showModal()}
+function logout(){MC={};try{localStorage.removeItem(PK);sessionStorage.removeItem(PK)}catch(e){}$("#pin").value="";$("#out").hidden=true;if(window.m3Auth)window.m3Auth();$("#lgm").textContent="";$("#lg").showModal()}
 function post(b){return fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({pin:$("#pin").value},b))}).then(function(r){return r.json()}).then(function(j){if(!j.ok)throw new Error(j.error||"Lỗi không xác định");return j})}
 function postAll(ds,recs,T){var i=0;function next(){var b=recs.slice(i,i+3000);return post({dataset:ds,thang:T,clear:i===0,records:b}).then(function(){i+=3000;return i<recs.length?next():null})}return next()}
 $("#save").onclick=function(){var T=$("#thang").value;
@@ -394,13 +399,13 @@ $("#save").onclick=function(){var T=$("#thang").value;
   if(L54.length)steps.push(["dangky",L54.map(function(x){return[x.v,x.p,x.k,x.kn,x.mp,x.np,x.m,x.st]})]);
   if(Object.keys(CT).length)steps.push(["ctkm",Object.keys(CT).map(function(k){return[k,CT[k],CTG[k]||""]})]);
   $("#save").disabled=true;var n=0;
-  (function run(){if(n>=steps.length)return (window.M6&&window.M6.saveCn?window.M6.saveCn(T):Promise.resolve("")).then(function(w){window.__cnWarn=w||"";return loadServer(T)}).then(function(){STAGE=null;var lost=PREV.filter(function(m){return m!==T&&THANGS.indexOf(m)<0});$("#msg").textContent=lost.length?"⚠ Đã lưu tháng "+T+" nhưng tháng "+lost.join(", ")+" không còn trên Google Sheet: Apps Script đang xóa cả các tháng khác khi lưu. Gửi mình code Apps Script để sửa.":"Đã lưu tháng "+T+" lên Google Sheet. Mọi người mở link sẽ thấy dữ liệu mới trong vòng 1 phút."+(window.__cnWarn?" ⚠ "+window.__cnWarn:"")});
+  (function run(){if(n>=steps.length)return (window.M6&&window.M6.saveCn?window.M6.saveCn(T):Promise.resolve("")).then(function(w){window.__cnWarn=w||"";MC={};return loadServer(T,true)}).then(function(){STAGE=null;var lost=PREV.filter(function(m){return m!==T&&THANGS.indexOf(m)<0});$("#msg").textContent=lost.length?"⚠ Đã lưu tháng "+T+" nhưng tháng "+lost.join(", ")+" không còn trên Google Sheet: Apps Script đang xóa cả các tháng khác khi lưu. Gửi mình code Apps Script để sửa.":"Đã lưu tháng "+T+" lên Google Sheet. Mọi người mở link sẽ thấy dữ liệu mới trong vòng 1 phút."+(window.__cnWarn?" ⚠ "+window.__cnWarn:"")});
     var st=steps[n++];$("#msg").textContent="Đang lưu "+st[0]+" ("+st[1].length+" dòng)...";return postAll(st[0],st[1],T).then(run)})()
   .catch(function(e){$("#msg").textContent="Lưu thất bại: "+e.message+". Bấm Lưu lại để thử lại (dữ liệu tháng được ghi đè trọn vẹn).";$("#save").disabled=false})};
 var DBM={},lastVer=null;
-function loadServer(t){
+function loadServer(t,force){
   if(API_URL.indexOf("PASTE")===0){$("#warns").innerHTML='<div class="warn">Chưa gắn API_URL: thay <code>PASTE_YOUR_CTKM_APPS_SCRIPT_URL_HERE</code> bằng URL Web app Apps Script.</div>';return Promise.resolve()}
-  return fetch(API_URL+"?pin="+encodeURIComponent($("#pin").value)+"&thang="+encodeURIComponent(t||"latest")+"&t="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
+  return getMonth(t,force).then(function(j){
     if(!j.ok){if(j.authError){showLogin(j.error);return}$("#warns").innerHTML='<div class="warn err">'+E(j.error)+'</div>';return}
     $("#upc").hidden=!j.auth.canUpload;if(window.m3Auth)window.m3Auth();lastVer=j.ver;$("#sync").innerHTML=(+j.ver?"Dữ liệu cập nhật lần cuối: "+E(new Date(+j.ver).toLocaleString("vi-VN"))+" · tự đồng bộ khi có dữ liệu mới.":"Chưa có dữ liệu nào được lưu.")+" · "+E(whoText(j.auth))+(j.auth.open?' <b style="color:var(--r)">⚠ Chưa bật phân quyền: ai có link cũng xem và tải được dữ liệu.</b>':' · <a href="#" id="lo">Đăng xuất</a>');if($("#lo"))$("#lo").onclick=function(e){e.preventDefault();logout()};
     THANGS=j.thangs||[];$("#fth").innerHTML=j.thangs.map(function(m){return '<option value="'+m+'"'+(m===j.thang?' selected':'')+'>Tháng '+m+'</option>'}).join("");
@@ -416,7 +421,7 @@ $("#fth").onchange=function(){if(/^\d{4}-\d{2}$/.test($("#fth").value))loadServe
 loadServer("latest");
 function ping(){if(document.hidden||STAGE||lastVer===null||API_URL.indexOf("PASTE")===0)return;
   fetch(API_URL+"?ping=1&t="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
-    if(j.ok&&j.ver!==lastVer){var m=$("#fth").value;loadServer(/^\d{4}-\d{2}$/.test(m)?m:"latest")}}).catch(function(){})}
+    if(j.ok&&j.ver!==lastVer){MC={};var m=$("#fth").value;loadServer(/^\d{4}-\d{2}$/.test(m)?m:"latest",true)}}).catch(function(){})}
 setInterval(ping,60000);document.addEventListener("visibilitychange",function(){if(!document.hidden)ping()});
 </script>
 <script>
@@ -797,5 +802,5 @@ $("#mnav").onclick=function(e){var b=e.target.closest("button");if(b)showM3(b.da
 afterLoad();
 })();
 </script>
-<script src="m4-lib.js?v=20261204a"></script>
-<script src="m4-calc.js?v=20261204a"></script><script src="m4.js?v=20261204a"></script><script src="m4km.js?v=20261204a"></script><script src="m6-calc.js?v=20261204a"></script><script src="m6-budget.js?v=20261204a"></script><script src="m5-nav.js?v=20261204a"></script><script src="m5-share.js?v=20261204a"></script></main></body></html>
+<script src="m4-lib.js?v=20261204b"></script>
+<script src="m4-calc.js?v=20261204b"></script><script src="m4.js?v=20261204b"></script><script src="m4km.js?v=20261204b"></script><script src="m6-calc.js?v=20261204b"></script><script src="m6-budget.js?v=20261204b"></script><script src="m5-nav.js?v=20261204b"></script><script src="m5-share.js?v=20261204b"></script></main></body></html>
