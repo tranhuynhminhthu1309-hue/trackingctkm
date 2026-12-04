@@ -12,8 +12,12 @@
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   function monthEnd(mo) { var y = +mo.slice(0, 4), m = +mo.slice(5, 7); return mo + "-" + pad(new Date(Date.UTC(y, m, 0)).getUTCDate()); }
   /** Quý dương lịch chứa tháng: ["2026-10","2026-11","2026-12"] */
+  function prevMonth(mo) { var y = +mo.slice(0, 4), m = +mo.slice(5, 7) - 1; if (m < 1) { m = 12; y--; } return y + "-" + pad(m); }
   function quarterOf(mo) { var y = mo.slice(0, 4), m = +mo.slice(5, 7), q0 = Math.floor((m - 1) / 3) * 3; return [1, 2, 3].map(function (i) { return y + "-" + pad(q0 + i); }); }
   function sumBy(rows, keyFn, fields) { var o = {}; rows.forEach(function (r) { var k = keyFn(r), a = o[k] = o[k] || { key: k }; fields.forEach(function (f) { a[f] = (a[f] || 0) + (Number(r[f]) || 0); }); }); return o; }
+  function nk(x) { return String(x == null ? "" : x).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toUpperCase().replace(/\s+/g, " ").trim(); }
+  var CN_GROUPS = ["Bánh gạo", "Snack", "Kẹo", "Bánh ngọt", "Đông lạnh (Frozen)", "Thạch", "TUDD (sữa)", "TUDD - Yogurt", "Combo", "BGC"], CN_WATER = [4, 5, 6, 7];
+  function drv(title, rows, unit) { return { title: title, unit: unit || "đ", rows: rows.map(function (r) { return { key: r.key, cur: r.cur }; }) }; }
   function sorted(o, f) { return Object.keys(o).map(function (k) { return o[k]; }).sort(function (a, b) { return (b[f] || 0) - (a[f] || 0); }); }
 
   /** KM bằng hàng / Clear date: từ dòng tổng hợp đã lưu của KMTongHop (cấp npp). kind: basic | clear_date. run = lần tính đang dùng (null nếu chưa lưu). */
@@ -22,7 +26,9 @@
     var rows = (agg || []).filter(function (x) { return x.lv === "npp" && x.kind === kind; }), amt = 0, gq = 0; rows.forEach(function (x) { amt += Number(x.amount) || 0; gq += Number(x.giftQty) || 0; });
     var by = sumBy(rows, function (x) { return x.code; }, ["orders", "suat", "giftQty", "amount"]);
     var notes = []; if (run.missOrders > 0) notes.push(run.missOrders + " đơn thiếu giá NPP nên chưa có giá trị tiền.");
-    return { state: run.missOrders > 0 ? "partial" : "ok", actual: rnd(amt), notes: notes, qty: gq, meta: { ver: run.ver, at: run.at },
+    var bySku = sumBy((agg || []).filter(function (x) { return x.lv === "sku" && x.kind === kind; }), function (x) { return x.key; }, ["amount"]), byVung = sumBy(rows, function (x) { return x.vung; }, ["amount"]);
+    var dr = [drv("Chương trình (mã CTKM)", sorted(by, "amount").map(function (x) { return { key: x.key, cur: x.amount }; })), drv("Sản phẩm hàng KM (SKU)", sorted(bySku, "amount").map(function (x) { return { key: x.key, cur: x.amount }; })), drv("Vùng", sorted(byVung, "amount").map(function (x) { return { key: x.key, cur: x.amount }; }))];
+    return { state: run.missOrders > 0 ? "partial" : "ok", actual: rnd(amt), notes: notes, qty: gq, meta: { ver: run.ver, at: run.at }, drivers: dr,
       detail: { head: ["Mã CTKM", "Số đơn", "Số suất", "SL hàng KM", "Giá trị (đ)"], rows: sorted(by, "amount").map(function (x) { return [x.key, x.orders, x.suat, x.giftQty, rnd(x.amount)]; }) } };
   }
 
@@ -37,10 +43,30 @@
     var full = !!(T && T.full), suaCk = 0, byS = {};
     if (full) { sua.forEach(function (r) { suaCk += Number(r.ck) || 0; }); byS = sumBy(sua, function (r) { return r.vung; }, ["tt", "ds", "ck"]); }
     return {
-      ck: { state: "ok", actual: rnd(ckAmt), notes: [], detail: { head: ["Chương trình On top", "Số đơn", "Doanh số (đ)", "Tiền CK (đ)"], rows: sorted(byP, "ck").map(function (x) { return [names[x.key] || x.key, x.tt, rnd(x.ds), rnd(x.ck)]; }) } },
-      si: { state: "ok", actual: rnd(siAmt), notes: [], detail: { head: ["Vùng", "Số KH", "Doanh số thực đạt (đ)", "Tiền CK (đ)"], rows: sorted(byV, "ck").map(function (x) { return [x.key, x.tt, rnd(x.ds), rnd(x.ck)]; }) } },
+      ck: { state: "ok", actual: rnd(ckAmt), notes: [], drivers: [drv("Chương trình On top", sorted(byP, "ck").map(function (x) { return { key: names[x.key] || x.key, cur: x.ck }; })), drv("Vùng", sorted(sumBy(ck, function (r) { return r.vung; }, ["ck"]), "ck").map(function (x) { return { key: x.key, cur: x.ck }; }))], detail: { head: ["Chương trình On top", "Số đơn", "Doanh số (đ)", "Tiền CK (đ)"], rows: sorted(byP, "ck").map(function (x) { return [names[x.key] || x.key, x.tt, rnd(x.ds), rnd(x.ck)]; }) } },
+      si: { state: "ok", actual: rnd(siAmt), total: rnd(siAmt), byV: byV, vk: si.reduce(function (o, r) { o[r.vung] = r.vk; return o; }, {}), dsRows: rnd(si.reduce(function (t, r) { return t + (Number(r.ds) || 0); }, 0)), notes: [], detail: { head: ["Vùng", "Số KH", "Doanh số thực đạt (đ)", "Tiền CK (đ)"], rows: sorted(byV, "ck").map(function (x) { return [x.key, x.tt, rnd(x.ds), rnd(x.ck)]; }) } },
       suaCk: { full: full, actual: full ? rnd(suaCk) : null, detail: full ? { head: ["Vùng", "Số KH", "Doanh số tích lũy quý (đ)", "Tiền CK quý (đ)"], rows: sorted(byS, "ck").map(function (x) { return [x.key, x.tt, rnd(x.ds), rnd(x.ck)]; }) } : null }
     };
+  }
+
+
+  /** Shop sỉ - ngành nước = tổng CK Shop sỉ × (DS ngành nước của KH Shop sỉ ÷ tổng DS các KH Shop sỉ). Ngành nước = Đông lạnh (Frozen các loại) + TUDD + TUDD-Yogurt (sữa các loại) + Thạch (Jelly).
+   *  si = kết quả oldGroups().si (tổng CK), cn = [{ct, kh, vung, ds, g[10]}] từ BC 5.8 đã lưu (CTTLNhom). Thiếu doanh số nhóm hàng: không đoán, trả missing. */
+  function siWater(si, cn) {
+    var rows = (cn || []).filter(function (x) { return x.ct === "si"; });
+    if (!rows.length) return { state: "missing", actual: null, notes: ["Chưa có doanh số theo nhóm hàng của Shop sỉ tháng này nên chưa tính được ngành nước: vào Quản lý dữ liệu, tải lại BC 5.8 rồi bấm Lưu."], detail: null, drivers: [], meta: null };
+    var dsAll = 0, water = 0, gs = []; for (var i = 0; i < 10; i++) gs.push(0);
+    var perV = {};
+    rows.forEach(function (x) { var w = 0; CN_WATER.forEach(function (j) { w += Number(x.g[j]) || 0; }); dsAll += Number(x.ds) || 0; water += w; for (var i = 0; i < 10; i++) gs[i] += Number(x.g[i]) || 0; var k = nk(x.vung), a = perV[k] = perV[k] || { vung: x.vung, kh: 0, ds: 0, w: 0 }; a.kh++; a.ds += Number(x.ds) || 0; a.w += w; });
+    var ratio = dsAll > 0 ? water / dsAll : 0, ckTot = si.total || 0, act = rnd(ckTot * ratio), notes = [];
+    if (si.dsRows > 0 && Math.abs(dsAll - si.dsRows) / si.dsRows > 0.01) notes.push("Doanh số theo nhóm hàng (" + rnd(dsAll).toLocaleString("vi-VN") + " đ) lệch doanh số Shop sỉ ở màn Số suất (" + si.dsRows.toLocaleString("vi-VN") + " đ): kiểm tra BC 5.8 đã Lưu cùng đợt.");
+    var ckV = {}; Object.keys(si.byV || {}).forEach(function (v) { ckV[nk(v)] = si.byV[v].ck || 0; });
+    var drows = Object.keys(perV).map(function (k) { return perV[k]; }).sort(function (a, b) { return b.w - a.w; });
+    var tr = drows.map(function (a) { var ck = ckV[nk(a.vung)] || 0; return [a.vung, a.kh, rnd(a.ds), rnd(a.w), a.ds > 0 ? Math.round(a.w / a.ds * 1000) / 10 + "%" : "–", rnd(ck), rnd(ck * ratio)]; });
+    tr.push(["Tổng", rows.length, rnd(dsAll), rnd(water), Math.round(ratio * 1000) / 10 + "%", rnd(ckTot), act]);
+    return { state: "ok", actual: act, notes: notes, meta: { ratio: ratio, ckTotal: rnd(ckTot), water: rnd(water), dsAll: rnd(dsAll), kh: rows.length },
+      drivers: [drv("Nhóm sản phẩm (doanh số khách Shop sỉ)", gs.map(function (v, i) { return { key: CN_GROUPS[i], cur: v }; }).sort(function (a, b) { return b.cur - a.cur; })), drv("Vùng (CK ngành nước phân bổ theo tỷ lệ chung)", drows.map(function (a) { return { key: a.vung, cur: (ckV[nk(a.vung)] || 0) * ratio }; }).sort(function (a, b) { return b.cur - a.cur; }))],
+      detail: { head: ["Vùng", "Số KH", "DS thực đạt (đ)", "DS ngành nước (đ)", "Tỷ lệ nước", "CK Shop sỉ (đ)", "CK ngành nước (đ)"], rows: tr } };
   }
 
   /** Dòng CTTB đã lưu (bỏ cột Tháng): [p,mien,vung,mp,np,kh,kn,dk,td,ds,dsTxt,dsCond,flags,kq,ly,muc,qua,...]. Chỉ lấy KH đạt, bỏ KH nằm ngoài danh sách. */
@@ -51,7 +77,7 @@
     if (!hasCttb) return { amount: null, notes: ["Chưa lưu kết quả CTTB của tháng này (vào menu CTTB, tính và Lưu)."], rows: [] };
     var w = cttbWin(cttbRows).filter(function (r) { return r.p === "shop"; }), amt = 0; w.forEach(function (r) { amt += r.qua; });
     var by = sumBy(w.map(function (r) { return { vung: r.vung, kh: 1, qua: r.qua }; }), function (r) { return r.vung; }, ["kh", "qua"]);
-    return { amount: rnd(amt), kh: w.length, notes: [], rows: sorted(by, "qua").map(function (x) { return [x.key, x.kh, rnd(x.qua)]; }) };
+    return { amount: rnd(amt), kh: w.length, notes: [], rows: sorted(by, "qua").map(function (x) { return [x.key, x.kh, rnd(x.qua)]; }), drivers: [drv("Vùng (thưởng Shop sữa)", sorted(by, "qua").map(function (x) { return { key: x.key, cur: x.qua }; })), drv("Số KH đạt theo vùng", sorted(by, "kh").map(function (x) { return { key: x.key, cur: x.kh }; }), "KH")] };
   }
   /** Quà trưng bày quy ra tiền: SL quà × hệ số × giá (lẻ hoặc thùng) của SKU tham chiếu, theo NPP + ngày cuối tháng. Thiếu giá: tiền 0 và đưa vào cảnh báo (KHÔNG lấy giá NPP/SKU khác). */
   function tbGroup(cttbRows, hasCttb, prices, cfg, month, priceAt) {
@@ -68,7 +94,9 @@
     var notes = [], ml = Object.keys(miss).map(function (k) { return miss[k]; });
     if (ml.length) notes.push("Thiếu giá NPP cho " + ml.length + " (NPP, chương trình) — " + nm + " quà chưa quy ra tiền: " + ml.slice(0, 6).map(function (x) { return x.mp + " (" + x.p + ", SKU " + x.sku + ")"; }).join("; ") + (ml.length > 6 ? "…" : "") + ". Không dùng giá của NPP/SKU khác.");
     var prog = sumBy(Object.keys(by).map(function (k) { return by[k]; }), function (r) { return r.p; }, ["kh", "qty", "amount"]);
-    return { state: ml.length ? "partial" : "ok", actual: rnd(tot), notes: notes, missing: ml, used: Object.keys(used).map(function (k) { return used[k]; }), byProg: prog,
+    var byN = sumBy(Object.keys(by).map(function (k) { return by[k]; }), function (r) { return r.mp + (r.np ? " - " + r.np : ""); }, ["amount"]);
+    var tdrv = [drv("Chương trình trưng bày", sorted(prog, "amount").map(function (x) { return { key: TB_NAMES[x.key] || x.key, cur: x.amount }; })), drv("NPP", sorted(byN, "amount").map(function (x) { return { key: x.key, cur: x.amount }; })), drv("SL quà theo chương trình", sorted(prog, "qty").map(function (x) { return { key: TB_NAMES[x.key] || x.key, cur: x.qty }; }), "quà")];
+    return { state: ml.length ? "partial" : "ok", actual: rnd(tot), notes: notes, drivers: tdrv, missing: ml, used: Object.keys(used).map(function (k) { return used[k]; }), byProg: prog,
       detail: { head: ["Chương trình", "NPP", "Vùng", "Số KH đạt", "SL quà", "Giá trị (đ)"], rows: Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return b.amount - a.amount; }).map(function (x) { return [TB_NAMES[x.p] || x.p, x.mp + (x.np ? " - " + x.np : ""), x.vung, x.kh, x.qty, rnd(x.amount)]; }) } };
   }
 
@@ -78,13 +106,14 @@
     out.hang = kmGroup(inp.basic && inp.basic.agg, inp.basic && inp.basic.run, "basic", "CTKM Basic");
     out.clear = kmGroup(inp.clear && inp.clear.agg, inp.clear && inp.clear.run, "clear_date", "CTKM Cận date");
     var noOld = { state: "missing", actual: null, notes: ["Chưa tải được dữ liệu Số suất CTKM & CTTL của tháng này (tải 3 file ở Quản lý dữ liệu và Lưu)."], detail: null };
-    out.ck = old ? old.ck : noOld; out.si = old ? old.si : noOld;
+    out.ck = old ? old.ck : noOld; out.si = old ? siWater(old.si, inp.cn && inp.cn.rows) : noOld;
+    if (old && out.si.state === "missing" && !(inp.cn && inp.cn.rows && inp.cn.rows.length)) out.si.ckTotal = old.si.total;
     var shop = shopGroup(inp.cttb && inp.cttb.rows, inp.cttb && inp.cttb.has), notes = shop.notes.slice(), act = shop.amount, st = shop.amount === null ? "missing" : "ok", ckq = old ? old.suaCk : null;
     if (inp.quarter) {
       if (ckq && ckq.full) { act = (act || 0) + ckq.actual; if (shop.amount === null) st = "partial"; }
       else { notes.push("Chưa đủ dữ liệu 3 tháng của quý để tính CK tích lũy Shop sữa."); if (st === "ok") st = "partial"; }
     } else notes.push("CK tích lũy 3 tháng của Shop sữa được ghi nhận ở chế độ xem theo Quý (không cộng vào tháng).");
-    out.sua = { state: st, actual: act === null ? null : rnd(act), notes: notes, ckQuarter: ckq && ckq.full ? ckq.actual : null,
+    out.sua = { state: st, actual: act === null ? null : rnd(act), notes: notes, drivers: shop.drivers || [], ckQuarter: ckq && ckq.full ? ckq.actual : null,
       detail: { head: ["Vùng", "Số KH đạt", "Thưởng trưng bày Shop sữa (đ)"], rows: shop.rows, extra: ckq && ckq.detail && inp.quarter ? ckq.detail : null } };
     out.tb = tbGroup(inp.cttb && inp.cttb.rows, inp.cttb && inp.cttb.has, inp.prices, inp.cfg, inp.month, inp.priceAt);
     return out;
@@ -95,7 +124,7 @@
       var g = res[c.k], b = budgets && budgets[c.k] != null ? budgets[c.k] : null, a = g.actual;
       var pct = b > 0 && a !== null ? a / b : null, dev = b !== null && a !== null ? b - a : null, lvl = "na";
       if (g.state === "missing" || a === null) lvl = "missing"; else if (b === null) lvl = "nobudget"; else if (a > b) lvl = "over"; else if (pct >= 0.9) lvl = "warn"; else lvl = "ok";
-      return { k: c.k, n: c.n, src: c.src, budget: b, actual: a, dev: dev, pct: pct, level: lvl, state: g.state, notes: g.notes || [], detail: g.detail, qty: g.qty, meta: g.meta, missing: g.missing, used: g.used, ckQuarter: g.ckQuarter };
+      return { k: c.k, n: c.n, src: c.src, budget: b, actual: a, dev: dev, pct: pct, level: lvl, state: g.state, notes: g.notes || [], detail: g.detail, qty: g.qty, meta: g.meta, missing: g.missing, used: g.used, ckQuarter: g.ckQuarter, drivers: g.drivers || [] };
     });
   }
   /** Cộng nhiều tháng (xem theo Quý): mỗi nhóm cộng ngân sách + thực chi; thiếu dữ liệu 1 tháng => nhóm đó 'partial' kèm nêu tháng thiếu. */
@@ -119,6 +148,45 @@
       return { k: c.k, n: c.n, src: c.src, budget: bb, actual: aa, dev: bb !== null && aa !== null ? bb - aa : null, pct: pct, level: lv, state: state, notes: notes, detail: head ? { head: ["Tháng"].concat(head), rows: rows } : null };
     });
   }
-  root.M6CALC = { CATS: CATS, TB_NAMES: TB_NAMES, monthEnd: monthEnd, quarterOf: quarterOf, kmGroup: kmGroup, oldGroups: oldGroups, cttbWin: cttbWin, shopGroup: shopGroup, tbGroup: tbGroup, monthResult: monthResult, withBudget: withBudget, combine: combine };
+
+
+  /** Phân tích nguyên nhân chi tiêu của 1 nhóm: so với tháng trước (nếu có), chỉ ra mục đóng góp tăng/giảm nhiều nhất theo từng chiều (chương trình, SKU, vùng, nhóm sản phẩm...). Thuần đọc số, không suy đoán ngoài dữ liệu. */
+  function fm(n) { return Math.round(n).toLocaleString("vi-VN"); }
+  function fp(x) { return (Math.round(x * 1000) / 10).toLocaleString("vi-VN") + "%"; }
+  function analyze(g, prev, prevMonth) {
+    var out = { k: g.k, n: g.n, level: g.level, lines: [], tables: [], hasPrev: !!(prev && prev.actual !== null) };
+    if (g.actual === null) { out.lines.push("Chưa có số thực chi nên chưa phân tích được."); return out; }
+    if (g.budget !== null) {
+      if (g.actual > g.budget) out.lines.push("Thực chi " + fm(g.actual) + " đ, vượt ngân sách duyệt " + fm(g.budget) + " đ là " + fm(g.actual - g.budget) + " đ (đạt " + fp(g.actual / g.budget) + ").");
+      else out.lines.push("Thực chi " + fm(g.actual) + " đ, bằng " + fp(g.budget > 0 ? g.actual / g.budget : 0) + " ngân sách duyệt " + fm(g.budget) + " đ" + (g.budget - g.actual < g.budget * 0.1 ? " (còn " + fm(g.budget - g.actual) + " đ)." : "."));
+    } else out.lines.push("Thực chi " + fm(g.actual) + " đ; chưa có ngân sách duyệt để so sánh.");
+    var pv = out.hasPrev ? prev : null;
+    if (pv) {
+      var d = g.actual - pv.actual, tr = pv.actual > 0 ? " (" + (d >= 0 ? "+" : "−") + fp(Math.abs(d) / pv.actual) + ")" : "";
+      var line = "So với tháng " + prevMonth + ": chi " + (d > 0 ? "tăng " : d < 0 ? "giảm " : "không đổi ") + (d ? fm(Math.abs(d)) + " đ" + tr : "");
+      if (g.budget !== null && pv.budget !== null) { var bd = g.budget - pv.budget; line += "; ngân sách duyệt " + (bd > 0 ? "tăng " + fm(bd) + " đ" : bd < 0 ? "giảm " + fm(-bd) + " đ" : "không đổi"); if (g.actual > g.budget && pv.actual <= pv.budget) line += "; tháng trước chưa vượt"; else if (g.actual > g.budget && pv.actual > pv.budget) line += "; tháng trước cũng vượt"; }
+      out.lines.push(line + ".");
+    } else out.lines.push("Chưa có số tháng " + (prevMonth || "trước") + " để so sánh; chỉ nêu cơ cấu của tháng này.");
+    if (g.k === "si" && g.meta && g.meta.ratio != null) out.lines.push("Tỷ lệ doanh số ngành nước của khách Shop sỉ: " + fp(g.meta.ratio) + " (" + fm(g.meta.water) + " / " + fm(g.meta.dsAll) + " đ) × tổng CK Shop sỉ " + fm(g.meta.ckTotal) + " đ" + (pv && pv.meta && pv.meta.ratio != null ? "; tháng trước tỷ lệ " + fp(pv.meta.ratio) + ", tổng CK " + fm(pv.meta.ckTotal) + " đ" : "") + ".");
+    (g.drivers || []).forEach(function (d) {
+      if (!d.rows.length) return;
+      var pd = pv ? (pv.drivers || []).filter(function (x) { return x.title === d.title; })[0] : null, pm = {}, keys = {}, cm = {}, tot = 0, up = 0;
+      if (pd) pd.rows.forEach(function (r) { pm[r.key] = r.cur; keys[r.key] = 1; }); d.rows.forEach(function (r) { cm[r.key] = r.cur; keys[r.key] = 1; tot += r.cur; });
+      var rows = Object.keys(keys).map(function (k) { var c = cm[k] || 0, p = pd ? (pm[k] || 0) : null; return { key: k, cur: c, prev: p, delta: p === null ? null : c - p, isNew: p !== null && p === 0 && c > 0 }; });
+      if (pd) { rows.forEach(function (r) { if (r.delta > 0) up += r.delta; }); rows.sort(function (a, b) { return Math.abs(b.delta) - Math.abs(a.delta); }); } else rows.sort(function (a, b) { return b.cur - a.cur; });
+      rows.forEach(function (r) { r.share = pd ? (r.delta > 0 && up > 0 ? r.delta / up : null) : (tot > 0 ? r.cur / tot : null); });
+      var u = d.unit === "đ" ? " đ" : " " + d.unit, f = function (r) { return r.key + " " + (pd ? "+" + fm(r.delta) + u : fm(r.cur) + u) + (r.isNew ? " (mới phát sinh)" : "") + (r.share !== null && r.share >= 0.01 ? ", " + fp(r.share) + (pd ? " mức tăng" : " tổng") : ""); };
+      if (pd) {
+        var inc = rows.filter(function (r) { return r.delta > 0; }).slice(0, 3), dec = rows.filter(function (r) { return r.delta < 0; }).sort(function (a, b) { return a.delta - b.delta; }).slice(0, 2);
+        if (inc.length) out.lines.push(d.title + " — tăng nhiều nhất: " + inc.map(f).join("; ") + ".");
+        if (dec.length) out.lines.push(d.title + " — giảm: " + dec.map(function (r) { return r.key + " −" + fm(-r.delta) + u; }).join("; ") + ".");
+        if (!inc.length && !dec.length) out.lines.push(d.title + " — không đổi so với tháng trước.");
+      } else if (rows.length) out.lines.push(d.title + " — lớn nhất: " + rows.slice(0, 3).map(f).join("; ") + ".");
+      out.tables.push({ title: d.title, unit: d.unit, hasPrev: !!pd, rows: rows.slice(0, 10) });
+    });
+    return out;
+  }
+
+  root.M6CALC = { analyze: analyze, siWater: siWater, prevMonth: prevMonth, CATS: CATS, TB_NAMES: TB_NAMES, monthEnd: monthEnd, quarterOf: quarterOf, kmGroup: kmGroup, oldGroups: oldGroups, cttbWin: cttbWin, shopGroup: shopGroup, tbGroup: tbGroup, monthResult: monthResult, withBudget: withBudget, combine: combine };
   if (typeof module !== "undefined" && module.exports) module.exports = root.M6CALC;
 })(typeof window !== "undefined" ? window : globalThis);

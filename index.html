@@ -189,11 +189,12 @@ function parse58(rows,errs){
   var i=findHdr(rows,["MA KHACH HANG","TRANG THAI","TEN CTTL"]);if(i<0){errs.push("Báo cáo 5.8: không tìm thấy cột Mã Khách Hàng, Trạng Thái hoặc Tên CTTL.");return null}
   var h=rows[i].map(N),c={v:ci(h,"TEN VUNG"),k:ci(h,"MA KHACH HANG",1),kn:ci(h,"TEN KHACH HANG"),mp:ci(h,"MA NPP",1),np:ci(h,"TEN NPP"),t:ci(h,"TEN CTTL"),s:ci(h,"TRANG THAI"),lv:ci(h,"TEN MUC"),lc:h.findIndex(function(x){return x.indexOf("MUC")===0&&x.indexOf("DANG KY")>0}),d:h.findIndex(function(x){return x.indexOf("DOANH SO")===0&&x.indexOf("THUC DAT")>0})};
   if(c.v<0||c.d<0||c.mp<0){errs.push("Báo cáo 5.8 thiếu cột Tên vùng, Mã NPP hoặc Doanh số thực đạt.");return null}
+  var GK=[["DOANH SO BANH GAO"],["DOANH SO SNACK"],["DOANH SO KEO"],["DOANH SO BANH NGOT"],["DOANH SO SAN PHAM DONG"],["DOANH SO THACH"],["DOANH SO TUDD",1],["YOGURT"],["DOANH SO COMBO"],["DOANH SO BGC"]],GI=GK.map(function(x){return ci(h,x[0],x[1])}),GOK=GI.every(function(x){return x>=0}); // 10 cột doanh số theo nhóm hàng (chỉ để Dashboard ngân sách đọc, không dùng trong công thức cũ)
   var L=[];
   rows.slice(i+1).forEach(function(r){var k=String(r[c.k]).trim();if(!k)return;var st=N(r[c.s]);
     if(st.indexOf("DUYET")<0||/CHUA|KHONG|TU CHOI/.test(st))return;
     var t=N(r[c.t]),p=t.indexOf("SHOP SI")>=0?"si":t.indexOf("SHOP SUA")>=0?"sua":null;if(!p)return;
-    L.push({vk:V(r[c.v]),v:r[c.v],p:p,k:k,kn:r[c.kn],mp:String(r[c.mp]),np:r[c.np],lv:r[c.lv],m:c.lc>=0?String(r[c.lc]).trim():"",ds:num(r[c.d])})});
+    L.push({vk:V(r[c.v]),v:r[c.v],p:p,k:k,kn:r[c.kn],mp:String(r[c.mp]),np:r[c.np],lv:r[c.lv],m:c.lc>=0?String(r[c.lc]).trim():"",ds:num(r[c.d]),g:GOK?GI.map(function(j){return num(r[j])}):null})});
   return L}
 function parse54(rows,errs){var i=findHdr(rows,["MA KHACH HANG","TRANG THAI","TEN CTTL"]);if(i<0){errs.push("Báo cáo 5.4: không tìm thấy cột Mã Khách Hàng, Trạng Thái hoặc Tên CTTL.");return null}
   var h=rows[i].map(N),c={v:ci(h,"TEN VUNG"),k:ci(h,"MA KHACH HANG",1),kn:ci(h,"TEN KHACH HANG"),mp:ci(h,"MA NPP",1),np:ci(h,"TEN NPP"),t:ci(h,"TEN CTTL"),s:ci(h,"TRANG THAI"),lc:h.findIndex(function(x){return x.indexOf("MUC")===0&&x.indexOf("DANG KY")>0})};
@@ -393,7 +394,7 @@ $("#save").onclick=function(){var T=$("#thang").value;
   if(L54.length)steps.push(["dangky",L54.map(function(x){return[x.v,x.p,x.k,x.kn,x.mp,x.np,x.m,x.st]})]);
   if(Object.keys(CT).length)steps.push(["ctkm",Object.keys(CT).map(function(k){return[k,CT[k],CTG[k]||""]})]);
   $("#save").disabled=true;var n=0;
-  (function run(){if(n>=steps.length)return loadServer(T).then(function(){STAGE=null;var lost=PREV.filter(function(m){return m!==T&&THANGS.indexOf(m)<0});$("#msg").textContent=lost.length?"⚠ Đã lưu tháng "+T+" nhưng tháng "+lost.join(", ")+" không còn trên Google Sheet: Apps Script đang xóa cả các tháng khác khi lưu. Gửi mình code Apps Script để sửa.":"Đã lưu tháng "+T+" lên Google Sheet. Mọi người mở link sẽ thấy dữ liệu mới trong vòng 1 phút."});
+  (function run(){if(n>=steps.length)return (window.M6&&window.M6.saveCn?window.M6.saveCn(T):Promise.resolve("")).then(function(w){window.__cnWarn=w||"";return loadServer(T)}).then(function(){STAGE=null;var lost=PREV.filter(function(m){return m!==T&&THANGS.indexOf(m)<0});$("#msg").textContent=lost.length?"⚠ Đã lưu tháng "+T+" nhưng tháng "+lost.join(", ")+" không còn trên Google Sheet: Apps Script đang xóa cả các tháng khác khi lưu. Gửi mình code Apps Script để sửa.":"Đã lưu tháng "+T+" lên Google Sheet. Mọi người mở link sẽ thấy dữ liệu mới trong vòng 1 phút."+(window.__cnWarn?" ⚠ "+window.__cnWarn:"")});
     var st=steps[n++];$("#msg").textContent="Đang lưu "+st[0]+" ("+st[1].length+" dòng)...";return postAll(st[0],st[1],T).then(run)})()
   .catch(function(e){$("#msg").textContent="Lưu thất bại: "+e.message+". Bấm Lưu lại để thử lại (dữ liệu tháng được ghi đè trọn vẹn).";$("#save").disabled=false})};
 var DBM={},lastVer=null;
@@ -796,5 +797,5 @@ $("#mnav").onclick=function(e){var b=e.target.closest("button");if(b)showM3(b.da
 afterLoad();
 })();
 </script>
-<script src="m4-lib.js?v=20261203a"></script>
-<script src="m4-calc.js?v=20261203a"></script><script src="m4.js?v=20261203a"></script><script src="m4km.js?v=20261203a"></script><script src="m6-calc.js?v=20261203a"></script><script src="m6-budget.js?v=20261203a"></script><script src="m5-nav.js?v=20261203a"></script><script src="m5-share.js?v=20261203a"></script></main></body></html>
+<script src="m4-lib.js?v=20261204a"></script>
+<script src="m4-calc.js?v=20261204a"></script><script src="m4.js?v=20261204a"></script><script src="m4km.js?v=20261204a"></script><script src="m6-calc.js?v=20261204a"></script><script src="m6-budget.js?v=20261204a"></script><script src="m5-nav.js?v=20261204a"></script><script src="m5-share.js?v=20261204a"></script></main></body></html>
