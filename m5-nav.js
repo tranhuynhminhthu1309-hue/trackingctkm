@@ -23,6 +23,7 @@
       { k: "cttl", t: "CTTL Shop sữa", kind: "old", tab: "CTTL", chip: "sua" },
       { k: "cttb", t: "CTTB Shop sữa", kind: "m3", prog: "shop" }] },
     { k: "cttb", t: "CTTB", sub: [
+      { k: "all", t: "Tất cả", kind: "m3", prog: "" },
       { k: "fz", t: "Frozen", kind: "m3", prog: "fz" },
       { k: "ww", t: "Tủ đông Want Want", kind: "m3", prog: "ww" },
       { k: "sua", t: "Sữa các loại", kind: "m3", prog: "sua" }] },
@@ -31,7 +32,7 @@
     { k: "cfg", t: "Cấu hình / Mapping", kind: "m4", v: "m4cfg" }
   ];
   /* Đường dẫn (#...) của bản menu cũ vẫn mở đúng màn mới */
-  var ALIAS = { "cttl": ["si", ""], "cttl/si": ["si", ""], "cttl/sua": ["sua", "cttl"], "cttb/all": ["cttb", "fz"], "cttb/shop": ["sua", "cttb"] };
+  var ALIAS = { "cttl": ["si", ""], "cttl/si": ["si", ""], "cttl/sua": ["sua", "cttl"], "cttb/shop": ["sua", "cttb"] };
   function alias(k, s) { var a = ALIAS[k + (s ? "/" + s : "")] || (s ? null : ALIAS[k]); return a ? { k: a[0], s: a[1] } : { k: k, s: s || "" }; }
   var PH = {
     dash: { t: "Dashboard tổng quan ngân sách", p: "Phase 4", d: "Tổng hợp ngân sách 6 nhóm (KM bằng hàng, KM chiết khấu, Clear date, Shop sỉ, Shop sữa, Trưng bày) theo tháng: ngân sách được duyệt, thực chi, chênh lệch, cảnh báo và xem chi tiết từng dòng." },
@@ -44,7 +45,7 @@
   /* ---------- CSS ---------- */
   var css = document.createElement("style");
   css.textContent = "#mnav{display:none!important}#m5{margin:0 0 14px}#m5 .seg{max-width:100%}#m5 .m5s{margin-top:8px}#m5 .m5s button{font-size:13px;padding:5px 11px}#m5 button[aria-current=page]{background:var(--acc);color:var(--card);font-weight:500}" +
-    "body.m5v #upc,body.m5v #intro,body.m5v #tabs{display:none!important}body.m5data #out{display:none!important}#m5ph .card,#m5ph{max-width:880px}#m5ph .tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11.5px;background:var(--yb);color:var(--y);margin-left:8px;font-weight:500}" +
+    "body.m5v #upc,body.m5v #intro,body.m5v #tabs{display:none!important}body.m5data #out{display:none!important}body.m5c-si #chips,body.m5c-sua #chips,body.m5c-si #kpis>:nth-child(2),body.m5c-sua #kpis>:nth-child(1){display:none!important}#m5ph .card,#m5ph{max-width:880px}#m5ph .tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11.5px;background:var(--yb);color:var(--y);margin-left:8px;font-weight:500}" +
     "#m5ph .go{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:12px}#m5ph .go button{text-align:left;padding:10px 12px;border-radius:10px}#m5ph .go b{display:block}#m5ph .go span{display:block;color:var(--mute);font-size:12.5px;margin-top:2px;white-space:normal}" +
     "@media(max-width:640px){#m5 .seg button{padding:6px 9px;font-size:13px}}";
   document.head.appendChild(css);
@@ -73,7 +74,7 @@
 
   /* ---------- Điều hướng ---------- */
   function legacyClick(v) { var b = q('#mnav [data-v="' + v + '"]'); if (b) b.click(); }
-  function body(c) { ["m5v", "m5data"].forEach(function (x) { document.body.classList.toggle(x, x === c); }); }
+  function body(c, chip) { ["m5v", "m5data"].forEach(function (x) { document.body.classList.toggle(x, x === c); }); ["si", "sua"].forEach(function (x) { document.body.classList.toggle("m5c-" + x, c === "m5v" && chip === x); }); }
   function phPage(key) {
     var p = PH[key]; ph.hidden = false;
     var links = [["tb", "Thông báo CTKM", "Tra cứu thông báo theo tháng, mở PDF trên Drive"], ["gia", "Bảng giá NPP", "Import và theo dõi các phiên bản bảng giá"], ["ctkm|ontop", "CTKM On top", "Số suất Frozen 78ml, STC, Opao, ADCA, Yogurt so với định biên"], ["cttl|si", "CTTL", "Shop sỉ và Shop sữa"], ["cttb|fz", "CTTB", "Frozen, tủ đông Want Want, Sữa, Shop sữa"], ["data", "Quản lý dữ liệu", "Tải file dữ liệu hằng tháng"], ["cfg", "Cấu hình / Mapping", "Cơ chế KM, mapping SKU, kiểm tra cấu hình"]].filter(function (x) { return x[0] !== "data" || canData(); });
@@ -99,7 +100,7 @@
     else if (it.kind === "m3") { legacyClick("m3"); var f = q("#m3fp"); if (f) { f.value = it.prog; f.dispatchEvent(new Event("change", { bubbles: true })); } }
     else if (it.kind === "data") { body("m5data"); note.hidden = false; }
     else if (it.kind === "old") {
-      body("m5v"); var t = q('#tabs [data-v="' + it.tab + '"]'); if (t) t.click();
+      body("m5v", it.chip); var t = q('#tabs [data-v="' + it.tab + '"]'); if (t) t.click();
       var c = it.chip ? q('#chips [data-v="' + it.chip + '"]') : null; if (c) c.click();
     }
     draw();
