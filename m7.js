@@ -39,7 +39,7 @@
     S.busy = "Đang tải dữ liệu..."; S.err = ""; S.loadedPin = pin(); S.stage = null; render();
     return Promise.all([get("m7.get", "&thang=" + encodeURIComponent(S.month)), get("init")]).then(function (r) {
       var d = r[0], gi = r[1];
-      if (!d || !d.ok) { S.busy = ""; S.data = null; S.err = (d && d.error) || "Không tải được dữ liệu."; render(); return; }
+      if (!d || !d.ok) { S.busy = ""; S.data = null; S.err = ((d && d.error) || "Không tải được dữ liệu.") + (d && /act không hợp lệ/.test(d.error || "") ? " — Apps Script đang chạy bản cũ chưa có phần Hàng mẫu/PG/VPKM: dán lại ĐÚNG 2 file m4.gs và m4_core.gs (bản mới nhất), rồi Deploy → New version." : ""); render(); return; }
       S.data = d; S.gia = gi && gi.ok ? (gi.gia || []).filter(function (x) { return !x.status || x.status === "active"; }) : [];
       S.cfg = { hm: clone(d.hmcfg) || { lines: [] }, sp: clone(d.spcfg) || { lines: [] }, pg: clone(d.pgcfg) || clone(C.DEFAULT_PG), vp: clone(d.vpcfg) || clone(C.DEFAULT_VP) };
       S.pgRows = clone(d.pg) || []; S.defPg = !d.pgcfg; S.defVp = !d.vpcfg; S.dirty = false; S.busy = ""; render();
