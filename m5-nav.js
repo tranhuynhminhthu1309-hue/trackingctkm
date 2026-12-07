@@ -17,11 +17,15 @@
     { k: "ctkm", t: "CTKM", sub: [
       { k: "basic", t: "CTKM Basic", kind: "km", km: "basic" },
       { k: "ontop", t: "CTKM On top", kind: "old", tab: "CTKM" },
-      { k: "candate", t: "CTKM Cận date", kind: "km", km: "clear_date" }] },
+      { k: "candate", t: "CTKM Cận date", kind: "km", km: "clear_date" },
+      { k: "hangmau", t: "Hàng mẫu", kind: "m7", m7: "hm" }] },
     { k: "si", t: "Shop sỉ", kind: "old", tab: "CTTL", chip: "si" },
     { k: "sua", t: "Shop sữa", sub: [
       { k: "cttl", t: "CTTL Shop sữa", kind: "old", tab: "CTTL", chip: "sua" },
-      { k: "cttb", t: "CTTB Shop sữa", kind: "m3", prog: "shop" }] },
+      { k: "cttb", t: "CTTB Shop sữa", kind: "m3", prog: "shop" },
+      { k: "hmsp", t: "Hàng mẫu Sampling", kind: "m7", m7: "sp" },
+      { k: "pg", t: "PG sampling", kind: "m7", m7: "pg" },
+      { k: "vpkm", t: "VPKM cho KH", kind: "m7", m7: "vp" }] },
     { k: "cttb", t: "CTTB", sub: [
       { k: "all", t: "Tất cả", kind: "m3", prog: "" },
       { k: "fz", t: "Frozen", kind: "m3", prog: "fz" },
@@ -92,8 +96,10 @@
     ph.hidden = true; note.hidden = true; body("");
     if (window.M4KM) window.M4KM.hide();
     if (window.M6) window.M6.hide();
+    if (window.M7) window.M7.hide();
     legacyClick("old"); // luôn về trạng thái sạch trước: ẩn M3/M4, hiện màn cũ
     if (it.kind === "ns") { document.body.classList.add("m3on"); if (window.M6) window.M6.show(); else phPage("dash"); }
+    else if (it.kind === "m7") { document.body.classList.add("m3on"); if (window.M7) window.M7.show(it.m7); else phPage(it.k); }
     else if (it.kind === "ph") { document.body.classList.add("m3on"); phPage(it.k === "dash" ? "dash" : it.k); }
     else if (it.kind === "km") { if (window.M4KM) { document.body.classList.add("m3on"); window.M4KM.show(it.km); } else { document.body.classList.add("m3on"); phPage(it.k); } }
     else if (it.kind === "m4") legacyClick(it.v);
