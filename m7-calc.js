@@ -38,20 +38,25 @@
     if (!rows.length && !errors.length) errors.push({ line: 0, msg: "File không có dòng nhân sự." });
     return { rows: rows, errors: errors };
   }
-  /** PG: Mã PG | Tên PG | Miền | Vùng | Mã NPP | Tỉnh/Thành | Ngày | Số buổi | Thùng bán/buổi. Tốt nhất 1 dòng = 1 buổi. */
+  /** PG theo file mẫu: Tên PG | Miền | Vùng | Mã NPP | Tên NPP | Mã điểm bán | Tên điểm bán | Ngày | Số buổi | HTS | STC cam | STC Berry | Opao | Yogurt | ADCA Yougurt | ADCA Dâu.
+   *  1 dòng = 1 buổi (nếu có Số buổi > 1 thì sản lượng ghi là của MỖI buổi). Cột Mã PG, Tỉnh/Thành, Thùng bán/buổi, STC, ADCA là tùy chọn (file cũ). */
   function parsePgAoa(aoa) {
     var hi = headerRow(aoa, function (h) { return col(h, ["MA PG", "TEN PG", "HO TEN", "PG"], false) >= 0 && (col(h, ["SO BUOI", "NGAY"]) >= 0); });
-    if (hi < 0) return { rows: [], errors: [{ line: 0, msg: "Không tìm thấy cột PG và Số buổi/Ngày. Dùng file mẫu: Mã PG | Tên PG | Miền | Vùng | Mã NPP | Tỉnh/Thành | Ngày | Số buổi | Thùng bán/buổi." }] };
-    var h = aoa[hi].map(norm), c = { ma: col(h, ["MA PG"]), ten: col(h, ["TEN PG", "HO TEN"]), mien: col(h, ["MIEN"]), vung: col(h, ["VUNG"]), npp: col(h, ["MA NPP", "NPP"]), tinh: col(h, ["TINH", "THANH PHO", "KHU VUC"]), ngay: col(h, ["NGAY"]), buoi: col(h, ["SO BUOI"]), thung: col(h, ["TONG THUNG", "THUNG BAN"]), opao: col(h, ["OPAO"]), yogurt: col(h, ["YOGURT"]), hts: col(h, ["HTS"]), stc: col(h, ["STC"]), adca: col(h, ["ADCA"]) };
+    if (hi < 0) return { rows: [], errors: [{ line: 0, msg: "Không tìm thấy cột Tên PG và Số buổi/Ngày. Dùng file mẫu: Tên PG | Miền | Vùng | Mã NPP | Tên NPP | Mã điểm bán | Tên điểm bán | Ngày | Số buổi | HTS | STC cam | STC Berry | Opao | Yogurt | ADCA Yougurt | ADCA Dâu." }] };
+    var h = aoa[hi].map(norm), ex = function (n) { return col(h, n, true); };
+    var c = { ma: ex(["MA PG"]), ten: col(h, ["TEN PG", "HO TEN"]) >= 0 ? col(h, ["TEN PG", "HO TEN"]) : ex(["PG"]), mien: col(h, ["MIEN"]), vung: col(h, ["VUNG"]), npp: ex(["MA NPP"]) >= 0 ? ex(["MA NPP"]) : col(h, ["MA NPP"]), nppTen: ex(["TEN NPP"]) >= 0 ? ex(["TEN NPP"]) : col(h, ["TEN NPP"]),
+      diem: col(h, ["MA DIEM BAN", "MA KH", "MA CUA HANG"]), diemTen: col(h, ["TEN DIEM BAN", "TEN KH", "TEN CUA HANG"]), tinh: col(h, ["TINH", "THANH PHO", "KHU VUC"]), ngay: col(h, ["NGAY"]), buoi: col(h, ["SO BUOI"]), thung: col(h, ["TONG THUNG", "THUNG BAN"]),
+      hts: ex(["HTS"]), stcCam: col(h, ["STC CAM"]), stcBerry: col(h, ["STC BERRY"]), opao: ex(["OPAO"]), yogurt: ex(["YOGURT", "YOGURT DRINK", "YOGHURT"]), adcaYo: col(h, ["ADCA YOUGURT", "ADCA YOGURT", "ADCA YOGHURT"]), adcaDau: col(h, ["ADCA DAU"]), stc: ex(["STC"]), adca: ex(["ADCA"]) };
+    if (c.npp === c.nppTen) c.nppTen = -1;
     var errors = [], rows = [];
     for (var i = hi + 1; i < aoa.length; i++) {
-      var r = aoa[i] || [], g = function (k) { return c[k] >= 0 ? str(r[c[k]]) : ""; }, o = { line: i + 1, ma: g("ma"), ten: g("ten"), mien: g("mien"), vung: g("vung"), npp: g("npp"), tinh: g("tinh"), ngay: c.ngay >= 0 && r[c.ngay] instanceof Date ? r[c.ngay].toISOString().slice(0, 10) : g("ngay") };
+      var r = aoa[i] || [], g = function (k) { return c[k] >= 0 ? str(r[c[k]]) : ""; }, o = { line: i + 1, ma: g("ma"), ten: g("ten"), mien: g("mien"), vung: g("vung"), npp: g("npp"), nppTen: g("nppTen"), diem: g("diem"), diemTen: g("diemTen"), tinh: g("tinh"), ngay: c.ngay >= 0 ? dateIso(r[c.ngay]) : "" };
       if (!o.ma && !o.ten) continue;
       var b = g("buoi") === "" ? (o.ngay ? 1 : NaN) : num(g("buoi")), t = g("thung") === "" ? 0 : num(g("thung"));
       if (isNaN(b) || b < 0) { errors.push({ line: i + 1, msg: "Số buổi không hợp lệ (" + g("buoi") + ")." }); continue; }
       if (isNaN(t) || t < 0) { errors.push({ line: i + 1, msg: "Thùng bán/buổi không hợp lệ (" + g("thung") + ")." }); continue; }
-      var bad = false; MILK.forEach(function (m) { var v = g(m[0]); if (v === "") { o[m[0]] = 0; return; } var n = num(v); if (isNaN(n) || n < 0) { errors.push({ line: i + 1, msg: m[1] + " không hợp lệ (" + v + ")." }); bad = true; } else o[m[0]] = n; });
-      if (bad) continue; o.buoi = b; o.thung = t; if (MILK.some(function (m) { return o[m[0]] > 0; })) o.thung = pgThung(o); rows.push(o);
+      var bad = false; ALLM.forEach(function (m) { var v = g(m[0]); if (v === "") { o[m[0]] = 0; return; } var n = num(v); if (isNaN(n) || n < 0) { errors.push({ line: i + 1, msg: m[1] + " không hợp lệ (" + v + ")." }); bad = true; } else o[m[0]] = n; });
+      if (bad) continue; o.buoi = b; o.thung = t; if (ALLM.some(function (m) { return o[m[0]] > 0; })) o.thung = pgThung(o); rows.push(o);
     }
     if (!rows.length && !errors.length) errors.push({ line: 0, msg: "File không có dòng PG." });
     return { rows: rows, errors: errors };
@@ -91,9 +96,21 @@
     return { p: p, conflict: f.conflict };
   }
   var ROLES = ["sm", "pss", "asm", "rsm"];
-  /** Sữa bán trong buổi sampling (thùng) — nhập từng loại; tổng thùng = cộng 5 loại. Không có số từng loại thì dùng cột Thùng bán/buổi. */
-  var MILK = [["opao", "Opao"], ["yogurt", "Yogurt"], ["hts", "HTS"], ["stc", "STC"], ["adca", "ADCA"]];
-  function pgThung(r) { var any = MILK.some(function (m) { return Number(r[m[0]]) > 0; }); return any ? r4(MILK.reduce(function (s, m) { return s + (Number(r[m[0]]) || 0); }, 0)) : (Number(r.thung) || 0); }
+  /** Sữa bán trong buổi sampling (thùng) theo file mẫu PG: HTS, STC cam, STC Berry, Opao, Yogurt, ADCA Yougurt, ADCA Dâu. Tổng thùng = cộng các loại.
+   *  Cột cũ "STC", "ADCA" (file/ dữ liệu đã lưu trước đây) vẫn được cộng. Không có số từng loại thì dùng cột Thùng bán/buổi. */
+  var MILK = [["hts", "HTS"], ["stcCam", "STC cam"], ["stcBerry", "STC Berry"], ["opao", "Opao"], ["yogurt", "Yogurt"], ["adcaYo", "ADCA Yougurt"], ["adcaDau", "ADCA Dâu"]];
+  var LEGACY = [["stc", "STC"], ["adca", "ADCA"]], ALLM = MILK.concat(LEGACY);
+  function pgThung(r) { var any = ALLM.some(function (m) { return Number(r[m[0]]) > 0; }); return any ? r4(ALLM.reduce(function (s, m) { return s + (Number(r[m[0]]) || 0); }, 0)) : (Number(r.thung) || 0); }
+  /** Ngày về dạng yyyy-mm-dd: nhận Date, số serial Excel (46331), dd/mm/yyyy, yyyy-mm-dd; không nhận ra thì giữ nguyên. */
+  function dateIso(v) {
+    if (v instanceof Date) return v.getFullYear() + "-" + ("0" + (v.getMonth() + 1)).slice(-2) + "-" + ("0" + v.getDate()).slice(-2);
+    var s = str(v), m;
+    if (/^\d+(\.\d+)?$/.test(s) && +s > 30000 && +s < 80000) { var d = new Date(Math.round((+s - 25569) * 86400000)); return d.getUTCFullYear() + "-" + ("0" + (d.getUTCMonth() + 1)).slice(-2) + "-" + ("0" + d.getUTCDate()).slice(-2); }
+    if ((m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/))) return m[3] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[1]).slice(-2);
+    if ((m = s.match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/))) return m[1] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[3]).slice(-2);
+    return s;
+  }
+  function dateVn(v) { var s = dateIso(v), m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? m[3] + "/" + m[2] + "/" + m[1] : s; }
   /** Hàng mẫu CTKM = Σ (số nhân sự mỗi cấp × SL phân bổ mỗi cấp) theo từng sản phẩm × giá NPP. opts: {month, prices, priceAt} */
   function calcHm(cfg, staff, opts) {
     var warnings = [], lines = (cfg && cfg.lines || []).filter(function (l) { return l.sku; }), miss = {}, agg = { total: 0, heads: { sm: 0, pss: 0, asm: 0, rsm: 0 }, lines: lines.map(function (l) { return { sku: l.sku, unit: l.unit, name: skuInfo(opts.prices || [], l.sku), qty: 0, value: 0 }; }) }, rows = [];
@@ -137,21 +154,25 @@
     return { lines: out, total: r2(total), warnings: warnings };
   }
   function areaHit(text, areas) { var t = " " + norm(text) + " "; return (areas || []).some(function (a) { var n = norm(a); return n && t.indexOf(" " + n + " ") >= 0; }); }
-  /** Lương PG = Σ buổi × (120.000 | 140.000 ở khu vực mức cao) + thưởng KPI = buổi × max(0, thùng/buổi − 3) × 5.000. */
+  /** Lương PG = chi phí vật dụng (vatDung × số điểm bán khác nhau PG làm trong tháng) + lương buổi (số buổi × base | high ở khu vực mức cao)
+   *  + thưởng KPI: mỗi buổi đạt từ kpiMin thùng/buổi thì thưởng kpiRate × TOÀN BỘ số thùng của buổi đó (dưới ngưỡng thì không thưởng). */
   function calcPg(cfg, rows) {
-    var warnings = [], by = {}, order = [], noArea = 0;
+    cfg = cfg || {}; var warnings = [], by = {}, order = [], noArea = 0, noDiem = 0, vd = Number(cfg.vatDung) || 0, kmin = Number(cfg.kpiMin) || 0, krate = Number(cfg.kpiRate) || 0;
     (rows || []).forEach(function (r) {
-      var k = r.ma || r.ten, g = by[k];
-      if (!g) { g = by[k] = { ma: r.ma, ten: r.ten, mien: r.mien, vung: r.vung, npp: r.npp, tinh: r.tinh, buoi: 0, thung: 0, buoiDat: 0, thungVuot: 0, base: 0, kpi: 0, total: 0, high: false }; order.push(k); }
-      var loc = r.tinh || "", hi = areaHit(loc || r.vung, cfg.areas); if (!loc) noArea++; if (hi) g.high = true;
-      var th = pgThung(r), rate = hi ? cfg.high : cfg.base, over = Math.max(0, th - cfg.kpiMin);
-      g.buoi += r.buoi; g.thung = r4(g.thung + r.buoi * th); g.base = r4(g.base + r.buoi * rate);
-      if (over > 0) { g.buoiDat += r.buoi; g.thungVuot = r4(g.thungVuot + r.buoi * over); g.kpi = r4(g.kpi + r.buoi * over * cfg.kpiRate); }
+      var k = (r.ma || r.ten) + "|" + (r.npp || ""), g = by[k];
+      if (!g) { g = by[k] = { ma: r.ma, ten: r.ten, mien: r.mien, vung: r.vung, npp: r.npp, nppTen: r.nppTen, tinh: r.tinh, buoi: 0, thung: 0, buoiDat: 0, thungDat: 0, soDiem: 0, base: 0, vatDung: 0, kpi: 0, total: 0, high: false, ss: [] }; g._d = {}; order.push(k); }
+      var txt = [r.tinh, r.vung, r.nppTen].filter(Boolean).join(" "), hi = areaHit(txt, cfg.areas); if (!txt) noArea++; if (hi) g.high = true;
+      var th = pgThung(r), b = Number(r.buoi) || 0, rate = hi ? cfg.high : cfg.base, dat = b > 0 && th >= kmin - 1e-9 && th > 0, kp = dat ? r4(b * th * krate) : 0, dk = r.diem || r.diemTen;
+      g.buoi += b; g.thung = r4(g.thung + b * th); g.base = r4(g.base + b * rate); g.kpi = r4(g.kpi + kp); if (dat) { g.buoiDat += b; g.thungDat = r4(g.thungDat + b * th); }
+      if (dk) g._d[norm(dk)] = 1; else if (b > 0) noDiem++;
+      g.ss.push({ ngay: r.ngay, diem: r.diem, diemTen: r.diemTen, buoi: b, thung: th, dat: dat, kpi: kp, rate: rate });
     });
-    if (noArea) warnings.push({ level: "warn", msg: noArea + " dòng không có Tỉnh/Thành nên khu vực mức cao được xác định theo Vùng (không khớp thì tính mức thường)." });
+    if (noArea) warnings.push({ level: "warn", msg: noArea + " dòng không có Tỉnh/Thành, Vùng hay Tên NPP nên khu vực mức cao không xác định được (tính mức thường)." });
+    if (noDiem && vd > 0) warnings.push({ level: "warn", msg: noDiem + " dòng không có Mã/Tên điểm bán nên chưa tính chi phí vật dụng cho điểm bán đó." });
     if (!(cfg.base > 0)) warnings.push({ level: "error", msg: "Chưa cấu hình lương/buổi." });
-    var out = order.map(function (k) { var g = by[k]; g.base = r2(g.base); g.kpi = r2(g.kpi); g.total = r2(g.base + g.kpi); return g; });
-    var tot = { pg: out.length, buoi: 0, base: 0, kpi: 0, total: 0, thungVuot: 0 }; out.forEach(function (g) { tot.buoi += g.buoi; tot.base = r2(tot.base + g.base); tot.kpi = r2(tot.kpi + g.kpi); tot.total = r2(tot.total + g.total); tot.thungVuot = r2(tot.thungVuot + g.thungVuot); });
+    var out = order.map(function (k) { var g = by[k]; g.soDiem = Object.keys(g._d).length; delete g._d; g.vatDung = r4(g.soDiem * vd); g.base = r2(g.base); g.vatDung = r2(g.vatDung); g.kpi = r2(g.kpi); g.total = r2(g.base + g.vatDung + g.kpi); return g; });
+    var tot = { pg: out.length, buoi: 0, soDiem: 0, thung: 0, buoiDat: 0, thungDat: 0, base: 0, vatDung: 0, kpi: 0, total: 0 };
+    out.forEach(function (g) { tot.buoi += g.buoi; tot.soDiem += g.soDiem; tot.thung = r2(tot.thung + g.thung); tot.buoiDat += g.buoiDat; tot.thungDat = r2(tot.thungDat + g.thungDat); ["base", "vatDung", "kpi", "total"].forEach(function (f) { tot[f] = r2(tot[f] + g[f]); }); });
     return { rows: out, total: tot, warnings: warnings };
   }
   function groupBy(rows, key, fields) {
@@ -174,8 +195,8 @@
     groups.forEach(function (g) { sum.qty[g.ten] = 0; }); list.forEach(function (o) { Object.keys(o.qty).forEach(function (t) { sum.qty[t] = (sum.qty[t] || 0) + o.qty[t]; }); sum.total += o.total; sum.value = r2(sum.value + o.value); });
     return { rows: list, groups: groups.map(function (g) { return { ten: g.ten, gia: g.gia }; }), total: sum, warnings: warnings };
   }
-  var DEFAULT_PG = { base: 120000, high: 140000, areas: ["Hà Nội", "TP HCM", "Hồ Chí Minh", "TPHCM"], kpiMin: 3, kpiRate: 5000 };
+  var DEFAULT_PG = { base: 120000, high: 140000, areas: ["Hà Nội", "TP HCM", "Hồ Chí Minh", "TPHCM"], vatDung: 40000, kpiMin: 3, kpiRate: 5000 };
   var DEFAULT_VP = { nganh: "VẬT PHẨM KHUYẾN MÃI", groups: [{ ten: "Áo thun", tuKhoa: "ÁO THUN; ÁO", gia: 27000 }, { ten: "Balo", tuKhoa: "BALO; BA LÔ", gia: 56000 }, { ten: "Khay đá", tuKhoa: "KHAY", gia: 19600 }, { ten: "Túi Tote", tuKhoa: "TOTE", gia: 23700 }] };
-  var API = { MILK: MILK, pgThung: pgThung, norm: norm, monthOf: monthOf, parseStaffAoa: parseStaffAoa, parsePgAoa: parsePgAoa, parseSellOutAoa: parseSellOutAoa, calcHm: calcHm, groupHm: groupHm, calcSp: calcSp, calcPg: calcPg, calcVp: calcVp, groupBy: groupBy, DEFAULT_PG: DEFAULT_PG, DEFAULT_VP: DEFAULT_VP };
+  var API = { MILK: MILK, ALLM: ALLM, dateIso: dateIso, dateVn: dateVn, pgThung: pgThung, norm: norm, monthOf: monthOf, parseStaffAoa: parseStaffAoa, parsePgAoa: parsePgAoa, parseSellOutAoa: parseSellOutAoa, calcHm: calcHm, groupHm: groupHm, calcSp: calcSp, calcPg: calcPg, calcVp: calcVp, groupBy: groupBy, DEFAULT_PG: DEFAULT_PG, DEFAULT_VP: DEFAULT_VP };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.M7CALC = API;
 })(typeof window !== "undefined" ? window : this);

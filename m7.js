@@ -12,7 +12,7 @@
   var KINDS = {
     hm: { t: "Hàng mẫu (CTKM)", d: "Mỗi tháng chọn sản phẩm và số lượng phân bổ cho từng cấp SM / PSS / ASM / RSM; nhân với số nhân sự trong file định biên (theo NPP / vùng / miền) và giá NPP." },
     sp: { t: "Hàng mẫu Sampling", d: "Mỗi tháng chọn sản phẩm và số lượng hàng mẫu cho Sampling; giá trị = số lượng × giá bán NPP (giá áp dụng chung trong Bảng giá)." },
-    pg: { t: "PG sampling", d: "Lương PG = số buổi × 120.000 đ (Hà Nội, TP HCM 140.000 đ) + thưởng KPI 5.000 đ cho mỗi thùng vượt 3 thùng/buổi. Các mức có thể chỉnh trong cấu hình tháng." },
+    pg: { t: "PG sampling", d: "Lương PG = chi phí vật dụng 40.000 đ/điểm bán/tháng + 120.000 đ/buổi (Hà Nội, TP HCM 140.000 đ) + thưởng KPI: buổi đạt từ 3 thùng thì 5.000 đ × toàn bộ số thùng của buổi đó. Các mức chỉnh được trong cấu hình tháng." },
     vp: { t: "VPKM cho KH", d: "Số lượng áo thun, balo, khay đá, túi tote lấy từ BC 2.2 (ngành hàng vật phẩm khuyến mãi, Hàng KM trừ KH Trả Hàng KM) × đơn giá vật phẩm." }
   };
   var S = { kind: "hm", month: "", data: null, gia: [], loadedPin: null, busy: "", err: "", flash: "", cfg: {}, dirty: false, level: "vung", prev: null, stage: null, open: {} };
@@ -21,6 +21,11 @@
     "#m7 table.kt{border-collapse:collapse;width:100%;font-size:13.5px}#m7 table.kt th,#m7 table.kt td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle}#m7 table.kt th.n,#m7 table.kt td.n{text-align:right;white-space:nowrap}#m7 .tw{overflow-x:auto}#m7 tr.tot td{font-weight:700;background:var(--bg)}#m7 tr.miss td{color:#a35b00}" +
     "#m7 .nt{font-size:12.5px;color:var(--mute);margin:4px 0}#m7 .card{margin-top:12px}#m7 .warn{margin:4px 0}#m7 .kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:0 0 12px}#m7 .kp .k{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card)}#m7 .kp .k span{display:block;font-size:12px;color:var(--mute)}#m7 .kp .k b{font-size:20px}" +
     "#m7 .sp2{display:inline-block;width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:m7s 1s linear infinite;vertical-align:-2px;margin-right:6px}@keyframes m7s{to{transform:rotate(360deg)}}";
+  var css2 = document.createElement("style");
+  css2.textContent = "#m7 .pgt{max-height:560px;overflow:auto;border:1px solid var(--line);border-radius:8px}#m7 .pgt table.kt{font-size:12.5px;min-width:1250px}#m7 .pgt th{position:sticky;top:0;background:var(--card);z-index:2;white-space:nowrap;box-shadow:0 1px 0 var(--line)}#m7 .pgt thead tr:nth-child(2) th{top:29px}#m7 table.kt th,#m7 table.kt td{text-align:left}#m7 table.kt th.n,#m7 table.kt td.n{text-align:right}#m7 .pgt th.g1{background:#eef3f0}#m7 .pgt th.g2{background:#fbf3df}#m7 .pgt th.g3{background:#e6f1ee}" +
+    "#m7 .pgt td{padding:4px 6px}#m7 .pgt input[type=number]{width:54px;padding:4px 5px;text-align:right;-moz-appearance:textfield}#m7 .pgt input::-webkit-outer-spin-button,#m7 .pgt input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}#m7 .pgt input[type=text],#m7 .pgt input:not([type]){padding:4px 6px;width:110px}#m7 .pgt tr:nth-child(even) td{background:rgba(0,0,0,.02)}" +
+    "#m7 .pgt td.dat{color:#1a7f4b;font-weight:700;text-align:center}#m7 .pgt td.mk{background:#fbf3df55}#m7 .ok{color:#1a7f4b;font-weight:600}#m7 details.dt{margin:8px 0}#m7 details.dt>summary{cursor:pointer;font-weight:600;padding:4px 0}";
+  document.head.appendChild(css2);
   document.head.appendChild(css);
   var sec = document.createElement("section"); sec.id = "m7"; sec.hidden = true; (q("#m6") || q("#m4km") || q("#m4") || q("#m3") || q("main")).insertAdjacentElement("beforebegin", sec);
 
@@ -41,7 +46,7 @@
       var d = r[0], gi = r[1];
       if (!d || !d.ok) { S.busy = ""; S.data = null; S.err = ((d && d.error) || "Không tải được dữ liệu.") + (d && /act không hợp lệ/.test(d.error || "") ? " — Apps Script đang chạy bản cũ chưa có phần Hàng mẫu/PG/VPKM: dán lại ĐÚNG 2 file m4.gs và m4_core.gs (bản mới nhất), rồi Deploy → New version." : ""); render(); return; }
       S.data = d; S.gia = gi && gi.ok ? (gi.gia || []).filter(function (x) { return !x.status || x.status === "active"; }) : [];
-      S.cfg = { hm: clone(d.hmcfg) || { lines: [] }, sp: clone(d.spcfg) || { lines: [] }, pg: clone(d.pgcfg) || clone(C.DEFAULT_PG), vp: clone(d.vpcfg) || clone(C.DEFAULT_VP) };
+      S.cfg = { hm: clone(d.hmcfg) || { lines: [] }, sp: clone(d.spcfg) || { lines: [] }, pg: Object.assign(clone(C.DEFAULT_PG), clone(d.pgcfg) || {}), vp: clone(d.vpcfg) || clone(C.DEFAULT_VP) };
       S.pgRows = clone(d.pg) || []; S.defPg = !d.pgcfg; S.defVp = !d.vpcfg; S.dirty = false; S.busy = ""; render();
     }).catch(function (e) { S.busy = ""; S.err = "Không kết nối được máy chủ: " + e.message; render(); });
   }
@@ -104,25 +109,43 @@
     return cfgCard("sp") + '<div class="kp"><div class="k"><span>Giá trị hàng mẫu Sampling</span><b>' + nf(res.total) + ' đ</b></div></div>' + resCard("Hàng mẫu Sampling tháng " + S.month, warnHtml(res.warnings) + '<div class="fl"><button id="m7x">⬇ Xuất Excel</button></div>' + t);
   }
   function pgCfgCard() {
-    var c = S.cfg.pg;
-    return '<div class="card"><h3 style="margin:0 0 6px">Cấu hình tháng ' + E(S.month) + (S.defPg ? ' <span class="nt">(đang dùng mức mặc định, chưa lưu)</span>' : "") + '</h3><div class="fl" id="m7pc">' +
-      '<label>Lương / buổi (đ)<br><input type="number" min="0" data-p="base" value="' + c.base + '"></label><label>Lương / buổi khu vực mức cao (đ)<br><input type="number" min="0" data-p="high" value="' + c.high + '"></label><label>Khu vực mức cao (phân tách bằng ;)<br><input class="w" style="width:260px" data-p="areas" value="' + E((c.areas || []).join("; ")) + '"></label>' +
-      '<label>Thưởng khi thùng/buổi vượt<br><input type="number" min="0" step="any" data-p="kpiMin" value="' + c.kpiMin + '"></label><label>Thưởng / thùng vượt (đ)<br><input type="number" min="0" data-p="kpiRate" value="' + c.kpiRate + '"></label><button id="m7save" class="pri">Lưu cấu hình</button></div>' + (S.dirty ? '<span class="nt">Có thay đổi chưa lưu.</span>' : "") + "</div>";
+    var c = S.cfg.pg, inp = function (k, lbl, step) { return '<label>' + lbl + '<br><input type="number" min="0" step="' + (step || 1) + '" data-p="' + k + '" value="' + (c[k] == null ? 0 : c[k]) + '"></label>'; };
+    return '<details class="card"' + (S.defPg || S.dirty || S.cfgOpen ? " open" : "") + '><summary><b>Cấu hình tính lương tháng ' + E(S.month) + "</b>" + (S.defPg ? ' <span class="nt">(đang dùng mức mặc định, chưa lưu)</span>' : "") + '</summary><div class="fl" id="m7pc" style="margin-top:10px">' +
+      inp("vatDung", "Chi phí vật dụng (đ/điểm bán/tháng)") + inp("base", "Lương / buổi (đ)") + inp("high", "Lương / buổi khu vực mức cao (đ)") + '<label>Khu vực mức cao (phân tách bằng ;)<br><input class="w" style="width:240px" data-p="areas" value="' + E((c.areas || []).join("; ")) + '"></label>' +
+      inp("kpiMin", "KPI: đạt từ (thùng/buổi)", "any") + inp("kpiRate", "KPI: thưởng (đ/thùng)") + '<button id="m7save" class="pri">Lưu cấu hình</button></div>' + (S.dirty ? '<span class="nt">Có thay đổi chưa lưu.</span>' : "") +
+      '<p class="nt">Khu vực mức cao xác định theo Tỉnh/Thành, Vùng hoặc Tên NPP có chứa các từ trên. Thưởng KPI: buổi đạt từ ngưỡng thì tính cho toàn bộ số thùng của buổi (ví dụ bán 2 thùng: không thưởng; bán 10 thùng: 10 × 5.000 đ).</p></details>';
   }
   function pgEditor() {
-    var R = S.pgRows || [], M = C.MILK, hd = [["Ngày"], ["Mã PG"], ["Tên PG"], ["Vùng"], ["NPP"], ["Tỉnh/Thành"], ["Số buổi", 1]].concat(M.map(function (m) { return [m[1] + " (thùng)", 1]; })).concat([["Tổng thùng", 1], [""]]);
-    return '<div class="card" id="m7pe"><h3 style="margin:0 0 6px">Sản lượng sữa bán trong buổi sampling</h3><p class="nt">Điền số thùng bán được của từng loại sữa trong buổi (Opao, Yogurt, HTS, STC, ADCA); tổng thùng là tổng 5 loại và dùng để tính thưởng KPI. Mỗi dòng là một buổi (hoặc nhiều buổi giống nhau nếu Số buổi &gt; 1). Có thể tải file PG ở dưới rồi điền tiếp tại đây.</p><div class="tw"><table class="kt">' + (R.length ? th(hd) : "") + "<tbody>" + R.map(function (r, i) {
-      var inp = function (f, w, type) { return '<input' + (type === "n" ? ' type="number" min="0" step="any"' : "") + ' data-r="' + i + '" data-m="' + f + '" value="' + E(r[f] == null ? "" : r[f]) + '"' + (w ? ' style="width:' + w + 'px"' : "") + ">"; };
-      return "<tr><td>" + inp("ngay", 110) + "</td><td>" + inp("ma", 80) + "</td><td>" + inp("ten", 120) + "</td><td>" + inp("vung", 100) + "</td><td>" + inp("npp", 100) + "</td><td>" + inp("tinh", 110) + '</td><td class="n">' + inp("buoi", 60, "n") + "</td>" + M.map(function (m) { return '<td class="n">' + inp(m[0], 70, "n") + "</td>"; }).join("") + '<td class="n" data-tot="' + i + '"><b>' + nd(C.pgThung(r)) + '</b></td><td><button class="m7px" data-i="' + i + '">✕</button></td></tr>'; }).join("") + '</tbody></table></div><div class="fl" style="margin-top:8px"><button id="m7padd">+ Thêm buổi sampling</button><button id="m7psave" class="pri">Lưu sản lượng</button>' + (R.length ? "" : '<span class="nt">Chưa có buổi nào — bấm Thêm hoặc tải file PG.</span>') + "</div></div>";
+    var R = S.pgRows || [], M = C.MILK, f = S.pgf || (S.pgf = { ten: "", vung: "" }), kmin = (S.cfg.pg && Number(S.cfg.pg.kpiMin)) || 0;
+    var opt = function (arr, cur, all) { return '<option value="">' + all + "</option>" + arr.map(function (x) { return '<option value="' + E(x) + '"' + (x === cur ? " selected" : "") + ">" + E(x) + "</option>"; }).join(""); };
+    var uniq = function (k) { var m = {}; R.forEach(function (r) { if (r[k]) m[r[k]] = 1; }); return Object.keys(m).sort(); };
+    var hd = '<thead><tr><th colspan="5" class="g1">Thông tin PG &amp; NPP</th><th colspan="4" class="g1">Điểm bán &amp; buổi sampling</th><th colspan="' + (M.length + 1) + '" class="g2">Sữa bán trong buổi (thùng)</th><th class="g3" colspan="2"></th></tr><tr>' +
+      ["Tên PG", "Miền", "Vùng", "Mã NPP", "Tên NPP", "Mã điểm bán", "Tên điểm bán", "Ngày", "Số buổi"].map(function (x) { return "<th>" + x + "</th>"; }).join("") + M.map(function (m) { return '<th class="n">' + E(m[1]) + "</th>"; }).join("") + '<th class="n">Tổng</th><th>KPI</th><th></th></tr></thead>';
+    var shown = 0, body = R.map(function (r, i) {
+      if ((f.ten && r.ten !== f.ten) || (f.vung && r.vung !== f.vung)) return ""; shown++;
+      var nw = !!r._new, tx = function (k, w) { return nw ? '<td><input data-r="' + i + '" data-m="' + k + '" value="' + E(r[k] || "") + '" style="width:' + (w || 110) + 'px"></td>' : "<td>" + E(r[k] || "") + "</td>"; };
+      var th0 = C.pgThung(r), dat = th0 > 0 && th0 >= kmin - 1e-9;
+      return "<tr>" + tx("ten", 130) + tx("mien", 90) + tx("vung", 90) + tx("npp", 90) + tx("nppTen", 140) + tx("diem", 90) + tx("diemTen", 140) +
+        (nw ? '<td><input type="date" data-r="' + i + '" data-m="ngay" value="' + E(C.dateIso(r.ngay)) + '" style="width:130px"></td>' : '<td style="white-space:nowrap">' + E(C.dateVn(r.ngay)) + "</td>") +
+        '<td class="n"><input type="number" min="0" step="any" data-r="' + i + '" data-m="buoi" value="' + E(r.buoi == null ? 1 : r.buoi) + '" style="width:44px"></td>' +
+        M.map(function (m) { return '<td class="n mk"><input type="number" min="0" step="any" data-r="' + i + '" data-m="' + m[0] + '" value="' + E(r[m[0]] ? r[m[0]] : "") + '" placeholder="0"></td>'; }).join("") +
+        '<td class="n" data-tot="' + i + '"><b>' + nd(th0) + '</b></td><td class="dat" data-dat="' + i + '">' + (dat ? "✓" : "") + '</td><td><button class="m7px" data-i="' + i + '" title="Xóa dòng">✕</button></td></tr>';
+    }).join("");
+    return '<div class="card" id="m7pe"><h3 style="margin:0 0 6px">Danh sách buổi sampling &amp; sản lượng sữa</h3><p class="nt">Bố cục giống file Excel mẫu. Mỗi dòng là một buổi; điền số thùng từng loại sữa bán được trong buổi (cột vàng). Cột KPI hiện ✓ khi buổi đạt từ ' + nd(kmin) + ' thùng. Có thể tải file PG ở dưới rồi chỉnh số tại đây.</p>' +
+      '<div class="fl"><label>PG<br><select id="m7pf" data-k="ten">' + opt(uniq("ten"), f.ten, "Tất cả PG") + '</select></label><label>Vùng<br><select id="m7pv" data-k="vung">' + opt(uniq("vung"), f.vung, "Tất cả vùng") + '</select></label><span class="nt">' + shown + " / " + R.length + " dòng</span></div>" +
+      (R.length ? '<div class="pgt"><table class="kt">' + hd + "<tbody>" + body + "</tbody></table></div>" : '<p class="nt">Chưa có buổi nào — tải file PG hoặc bấm Thêm.</p>') +
+      '<div class="fl" style="margin-top:8px"><button id="m7padd">+ Thêm buổi sampling</button><button id="m7psave" class="pri">Lưu sản lượng</button></div></div>';
   }
   function viewPg() {
-    var d = S.data, h = pgCfgCard() + pgEditor() + upload("m7f", "File PG tháng " + S.month + " (Mã PG | Tên PG | Miền | Vùng | Mã NPP | Tỉnh/Thành | Ngày | Số buổi | Opao | Yogurt | HTS | STC | ADCA; hoặc cột Thùng bán/buổi nếu không tách loại)", true) + (S.stage ? stageHtml("Xem trước file PG", S.stage.rows.length, S.stage.errors, "Lưu danh sách PG tháng " + S.month) : "");
-    var cfg = d.pgcfg || C.DEFAULT_PG, res = C.calcPg(cfg, d.pg), tt = res.total, byV = C.groupBy(res.rows.map(function (r) { return { vung: r.vung, buoi: r.buoi, base: r.base, kpi: r.kpi, total: r.total }; }), "vung", ["buoi", "base", "kpi", "total"]); S._res = { pg: res, byV: byV };
-    h += '<div class="kp"><div class="k"><span>Tổng lương + thưởng PG</span><b>' + nf(tt.total) + ' đ</b></div><div class="k"><span>Lương cơ bản</span><b>' + nf(tt.base) + ' đ</b></div><div class="k"><span>Thưởng KPI</span><b>' + nf(tt.kpi) + ' đ</b></div><div class="k"><span>Số PG / số buổi</span><b>' + tt.pg + " / " + nd(tt.buoi) + "</b></div></div>";
-    var t = '<div class="tw"><table class="kt">' + th([["Mã PG"], ["Tên PG"], ["Vùng"], ["NPP"], ["Tỉnh/Thành"], ["Số buổi", 1], ["Thùng vượt", 1], ["Lương (đ)", 1], ["Thưởng KPI (đ)", 1], ["Tổng (đ)", 1]]) + "<tbody>" + res.rows.map(function (r) { return "<tr><td>" + E(r.ma) + "</td><td>" + E(r.ten) + "</td><td>" + E(r.vung) + "</td><td>" + E(r.npp) + "</td><td>" + E(r.tinh) + (r.high ? " ★" : "") + '</td><td class="n">' + nd(r.buoi) + '</td><td class="n">' + nd(r.thungVuot) + '</td><td class="n">' + nf(r.base) + '</td><td class="n">' + nf(r.kpi) + '</td><td class="n">' + nf(r.total) + "</td></tr>"; }).join("") +
-      '<tr class="tot"><td colspan="5">Tổng</td><td class="n">' + nd(tt.buoi) + '</td><td class="n">' + nd(tt.thungVuot) + '</td><td class="n">' + nf(tt.base) + '</td><td class="n">' + nf(tt.kpi) + '</td><td class="n">' + nf(tt.total) + "</td></tr></tbody></table></div>";
-    var t2 = '<h4 style="margin:12px 0 4px">Theo vùng</h4><div class="tw"><table class="kt">' + th([["Vùng"], ["Số buổi", 1], ["Lương (đ)", 1], ["Thưởng KPI (đ)", 1], ["Tổng (đ)", 1]]) + "<tbody>" + byV.map(function (r) { return "<tr><td>" + E(r.key) + '</td><td class="n">' + nd(r.buoi) + '</td><td class="n">' + nf(r.base) + '</td><td class="n">' + nf(r.kpi) + '</td><td class="n">' + nf(r.total) + "</td></tr>"; }).join("") + "</tbody></table></div>";
-    return h + resCard("Lương PG sampling tháng " + S.month, warnHtml(res.warnings) + '<p class="nt">★ = khu vực mức cao. Thưởng KPI = số buổi × (thùng/buổi − ' + nd(cfg.kpiMin) + ") × " + nf(cfg.kpiRate) + " đ, chỉ khi thùng/buổi vượt ngưỡng.</p>" + '<div class="fl"><button id="m7x">⬇ Xuất Excel</button></div>' + t + t2);
+    var d = S.data, cfg = Object.assign({}, C.DEFAULT_PG, d.pgcfg || {}), res = C.calcPg(cfg, d.pg), tt = res.total;
+    var byV = C.groupBy(res.rows.map(function (r) { return { vung: r.vung, pg: 1, soDiem: r.soDiem, buoi: r.buoi, thung: r.thung, vatDung: r.vatDung, base: r.base, kpi: r.kpi, total: r.total }; }), "vung", ["pg", "soDiem", "buoi", "thung", "vatDung", "base", "kpi", "total"]); S._res = { pg: res, byV: byV, cfg: cfg };
+    var h = '<div class="kp"><div class="k"><span>Tổng chi phí PG</span><b>' + nf(tt.total) + ' đ</b></div><div class="k"><span>Chi phí vật dụng (' + nd(tt.soDiem) + ' điểm bán)</span><b>' + nf(tt.vatDung) + ' đ</b></div><div class="k"><span>Lương theo buổi (' + nd(tt.buoi) + ' buổi)</span><b>' + nf(tt.base) + ' đ</b></div><div class="k"><span>Thưởng KPI (' + nd(tt.buoiDat) + ' buổi đạt · ' + nd(tt.thungDat) + ' thùng)</span><b>' + nf(tt.kpi) + ' đ</b></div><div class="k"><span>Số PG · tổng thùng bán</span><b>' + tt.pg + " · " + nd(tt.thung) + "</b></div></div>";
+    var t = '<div class="tw"><table class="kt">' + th([["Tên PG"], ["Vùng"], ["NPP"], ["Điểm bán", 1], ["Số buổi", 1], ["Tổng thùng", 1], ["Buổi đạt KPI", 1], ["Vật dụng (đ)", 1], ["Lương buổi (đ)", 1], ["Thưởng KPI (đ)", 1], ["Tổng (đ)", 1]]) + "<tbody>" + res.rows.map(function (r) { return "<tr><td>" + E(r.ten) + "</td><td>" + E(r.vung) + (r.high ? " ★" : "") + "</td><td>" + E(r.nppTen || r.npp) + '</td><td class="n">' + nd(r.soDiem) + '</td><td class="n">' + nd(r.buoi) + '</td><td class="n">' + nd(r.thung) + '</td><td class="n">' + nd(r.buoiDat) + '</td><td class="n">' + nf(r.vatDung) + '</td><td class="n">' + nf(r.base) + '</td><td class="n">' + nf(r.kpi) + '</td><td class="n"><b>' + nf(r.total) + "</b></td></tr>"; }).join("") +
+      '<tr class="tot"><td colspan="3">Tổng</td><td class="n">' + nd(tt.soDiem) + '</td><td class="n">' + nd(tt.buoi) + '</td><td class="n">' + nd(tt.thung) + '</td><td class="n">' + nd(tt.buoiDat) + '</td><td class="n">' + nf(tt.vatDung) + '</td><td class="n">' + nf(tt.base) + '</td><td class="n">' + nf(tt.kpi) + '</td><td class="n">' + nf(tt.total) + "</td></tr></tbody></table></div>";
+    var t2 = '<h4 style="margin:12px 0 4px">Theo vùng</h4><div class="tw"><table class="kt">' + th([["Vùng"], ["PG", 1], ["Điểm bán", 1], ["Số buổi", 1], ["Vật dụng (đ)", 1], ["Lương buổi (đ)", 1], ["Thưởng KPI (đ)", 1], ["Tổng (đ)", 1]]) + "<tbody>" + byV.map(function (r) { return "<tr><td>" + E(r.key) + '</td><td class="n">' + nd(r.pg) + '</td><td class="n">' + nd(r.soDiem) + '</td><td class="n">' + nd(r.buoi) + '</td><td class="n">' + nf(r.vatDung) + '</td><td class="n">' + nf(r.base) + '</td><td class="n">' + nf(r.kpi) + '</td><td class="n">' + nf(r.total) + "</td></tr>"; }).join("") + "</tbody></table></div>";
+    var t3 = '<details class="dt"><summary>Chi tiết từng buổi (để kiểm tra thưởng KPI)</summary><div class="pgt"><table class="kt" style="min-width:700px">' + th([["Tên PG"], ["Ngày"], ["Điểm bán"], ["Số buổi", 1], ["Thùng/buổi", 1], ["Đạt KPI"], ["Thưởng (đ)", 1]]) + "<tbody>" + res.rows.map(function (r) { return r.ss.map(function (x) { return "<tr><td>" + E(r.ten) + '</td><td style="white-space:nowrap">' + E(C.dateVn(x.ngay)) + "</td><td>" + E(x.diemTen || x.diem) + '</td><td class="n">' + nd(x.buoi) + '</td><td class="n">' + nd(x.thung) + "</td><td>" + (x.dat ? '<span class="ok">✓ đạt</span>' : "—") + '</td><td class="n">' + nf(x.kpi) + "</td></tr>"; }).join(""); }).join("") + "</tbody></table></div></details>";
+    h += resCard("Lương PG sampling tháng " + S.month, warnHtml(res.warnings) + '<p class="nt">★ = khu vực mức cao. Tổng = Vật dụng (' + nf(cfg.vatDung) + " đ × số điểm bán PG làm trong tháng) + Lương buổi + Thưởng KPI (buổi đạt từ " + nd(cfg.kpiMin) + " thùng: " + nf(cfg.kpiRate) + ' đ × toàn bộ thùng của buổi).</p><div class="fl"><button id="m7x">⬇ Xuất Excel</button></div>' + t + t2 + t3);
+    return h + pgEditor() + upload("m7f", "File PG tháng " + S.month + " theo mẫu: Tên PG | Miền | Vùng | Mã NPP | Tên NPP | Mã điểm bán | Tên điểm bán | Ngày | Số buổi | HTS | STC cam | STC Berry | Opao | Yogurt | ADCA Yougurt | ADCA Dâu", true) + (S.stage ? stageHtml("Xem trước file PG", S.stage.rows.length, S.stage.errors, "Lưu danh sách PG tháng " + S.month) : "") + pgCfgCard();
   }
   function vpCfgCard() {
     var c = S.cfg.vp;
@@ -149,7 +172,7 @@
   sec.addEventListener("input", function (e) {
     var t = e.target, row = t.closest("tr[data-i]"), L;
     if (t.dataset.f && row) { L = S.cfg[S.kind].lines[+row.dataset.i]; setPath(L, t.dataset.f, t.type === "number" ? Number(t.value || 0) : t.value); S.dirty = true; }
-    else if (t.dataset.m && t.dataset.r !== undefined) { var R = S.pgRows[+t.dataset.r], f = t.dataset.m; R[f] = t.type === "number" ? (t.value === "" ? 0 : Number(t.value)) : t.value; var c = q('[data-tot="' + t.dataset.r + '"]', sec); if (c) c.innerHTML = "<b>" + nd(C.pgThung(R)) + "</b>"; S.dirtyPe = true; }
+    else if (t.dataset.m && t.dataset.r !== undefined) { var R = S.pgRows[+t.dataset.r], f = t.dataset.m; R[f] = t.type === "number" ? (t.value === "" ? 0 : Number(t.value)) : t.value; var c = q('[data-tot="' + t.dataset.r + '"]', sec); if (c) c.innerHTML = "<b>" + nd(C.pgThung(R)) + "</b>"; var dk = q('[data-dat="' + t.dataset.r + '"]', sec), tv = C.pgThung(R); if (dk) dk.textContent = tv > 0 && tv >= (Number(S.cfg.pg.kpiMin) || 0) - 1e-9 ? "✓" : ""; S.dirtyPe = true; }
     else if (t.dataset.p) { S.cfg.pg[t.dataset.p] = t.dataset.p === "areas" ? t.value.split(";").map(function (x) { return x.trim(); }).filter(Boolean) : Number(t.value || 0); S.dirty = true; }
     else if (t.dataset.g && row) { S.cfg.vp.groups[+row.dataset.i][t.dataset.g] = t.type === "number" ? Number(t.value || 0) : t.value; S.dirty = true; }
     else if (t.id === "m7ng") { S.cfg.vp.nganh = t.value; S.dirty = true; }
@@ -158,6 +181,7 @@
     var t = e.target;
     if (t.id === "m7m") { if (/^\d{4}-\d{2}$/.test(t.value)) { S.month = t.value; S.data = null; load(); } }
     else if (t.id === "m7lv") { S.level = t.value; render(); }
+    else if (t.id === "m7pf" || t.id === "m7pv") { (S.pgf = S.pgf || {})[t.dataset.k] = t.value; render(); }
     else if (t.id === "m7f") onFile(t.files && t.files[0]);
     else if (t.dataset.f === "unit") { var row = t.closest("tr[data-i]"); S.cfg[S.kind].lines[+row.dataset.i].unit = t.value; S.dirty = true; }
   });
@@ -180,13 +204,13 @@
     else if (b.id === "m7cp") copyPrev(kind);
     else if (b.id === "m7gadd") { S.cfg.vp.groups.push({ ten: "", tuKhoa: "", gia: 0 }); S.dirty = true; render(); }
     else if (b.className === "m7gx") { S.cfg.vp.groups.splice(+b.dataset.i, 1); S.dirty = true; render(); }
-    else if (b.id === "m7save") {
+    else if (b.id === "m7save") { S.cfgOpen = true;
       if (kind === "hm" || kind === "sp") save(kind === "hm" ? "hmcfg" : "spcfg", [{ lines: cf.lines.filter(function (l) { return String(l.sku || "").trim(); }) }]);
       else if (kind === "pg") save("pgcfg", [cf]); else save("vpcfg", [cf]);
     }
-    else if (b.id === "m7padd") { S.pgRows.push({ ngay: "", ma: "", ten: "", mien: "", vung: "", npp: "", tinh: "", buoi: 1, thung: 0, opao: 0, yogurt: 0, hts: 0, stc: 0, adca: 0 }); render(); }
+    else if (b.id === "m7padd") { S.pgf = { ten: "", vung: "" }; S.pgRows.push({ _new: 1, ngay: "", ma: "", ten: "", mien: "", vung: "", npp: "", nppTen: "", diem: "", diemTen: "", tinh: "", buoi: 1, thung: 0, hts: 0, stcCam: 0, stcBerry: 0, opao: 0, yogurt: 0, adcaYo: 0, adcaDau: 0 }); render(); var sc = q("#m7pe .pgt"); if (sc) sc.scrollTop = sc.scrollHeight; }
     else if (b.className === "m7px") { S.pgRows.splice(+b.dataset.i, 1); render(); }
-    else if (b.id === "m7psave") { var okRows = S.pgRows.filter(function (r) { return r.ma || r.ten; }); if (okRows.length !== S.pgRows.length) { S.err = "Mỗi dòng cần Mã PG hoặc Tên PG."; render(); return; } if (!okRows.length) { S.err = "Chưa có dòng nào để lưu."; render(); return; } save("pg", okRows.map(function (r) { var o = Object.assign({}, r); delete o.line; return o; })); }
+    else if (b.id === "m7psave") { var okRows = S.pgRows.filter(function (r) { return r.ma || r.ten; }); if (okRows.length !== S.pgRows.length) { S.err = "Mỗi dòng cần Tên PG."; render(); return; } if (!okRows.length) { S.err = "Chưa có dòng nào để lưu."; render(); return; } save("pg", okRows.map(function (r) { var o = Object.assign({}, r); delete o.line; delete o._new; o.ngay = C.dateIso(o.ngay); return o; })); }
     else if (b.id === "m7sno") { S.stage = null; render(); }
     else if (b.id === "m7sok" && S.stage) {
       var st = S.stage, items = st.rows.map(function (x) { var o = Object.assign({}, x); delete o.line; return o; });
@@ -194,7 +218,7 @@
     }
     else if (b.id === "m7tpl") {
       if (kind === "hm") xl([["Dinh bien", [["Miền", "Vùng", "Mã NPP", "Tên NPP", "SM", "PSS", "ASM", "RSM"], ["Miền Tây", "Tây 1", "WWG_GT_001", "NPP ví dụ", 5, 1, "", ""], ["Miền Tây", "Tây 1", "", "", "", "", 1, 1]]]], "Mau_dinh_bien_nhan_su");
-      else xl([["PG", [["Mã PG", "Tên PG", "Miền", "Vùng", "Mã NPP", "Tỉnh/Thành", "Ngày", "Số buổi", "Opao", "Yogurt", "HTS", "STC", "ADCA"], ["PG001", "Nguyễn Văn A", "Miền Tây", "Tây 1", "WWG_GT_001", "Cần Thơ", "2026-12-03", 1, 1, 0.5, 1, 1, 1]]]], "Mau_PG_sampling");
+      else xl([["PG", [["Tên PG", "Miền", "Vùng", "Mã NPP", "Tên NPP", "Mã điểm bán (ghi theo DMS)", "Tên điểm bán thực hiện sampling", "Ngày", "Số buổi", "HTS", "STC cam", "STC Berry", "Opao", "Yogurt", "ADCA Yougurt", "ADCA Dâu"], ["NGUYỄN VĂN A", "MIỀN TÂY 1", "TÂY NAM BỘ 1", "WWG_GT_001", "NPP VÍ DỤ - CẦN THƠ", "CTH000001", "Tạp hóa B", "2026-12-03", 1, 1, 0, 1, 0, 1, 1, 0]]]], "Mau_PG_sampling");
     }
     else if (b.id === "m7x") exportXl();
   });
@@ -202,7 +226,7 @@
     var r = S._res || {}, nm = "M7_" + S.kind + "_" + S.month;
     if (r.hm) { var g = C.groupHm(r.hm, "npp"); xl([["Theo NPP", [["Miền", "Vùng", "NPP", "SM", "PSS", "ASM", "RSM", "Giá trị"]].concat(g.map(function (x) { return [x.mien, x.vung, x.npp, x.heads.sm, x.heads.pss, x.heads.asm, x.heads.rsm, x.value]; }))], ["Theo sản phẩm", [["SKU", "Sản phẩm", "Đơn vị", "SL", "Giá trị"]].concat(r.hm.lines.map(function (l) { return [l.sku, l.name, l.unit === "le" ? "Lẻ" : "Thùng", l.qty, l.value]; }))]], nm); }
     else if (r.sp) xl([["Sampling", [["SKU", "Sản phẩm", "Đơn vị", "SL", "Giá NPP", "Giá trị", "Ghi chú"]].concat(r.sp.lines.map(function (l) { return [l.sku, l.name, l.unit === "le" ? "Lẻ" : "Thùng", l.qty, l.price, l.value, l.note]; }))]], nm);
-    else if (r.pg) xl([["PG", [["Mã PG", "Tên PG", "Vùng", "NPP", "Tỉnh/Thành", "Số buổi", "Thùng vượt", "Lương", "Thưởng KPI", "Tổng"]].concat(r.pg.rows.map(function (x) { return [x.ma, x.ten, x.vung, x.npp, x.tinh, x.buoi, x.thungVuot, x.base, x.kpi, x.total]; }))], ["Theo vùng", [["Vùng", "Số buổi", "Lương", "Thưởng KPI", "Tổng"]].concat(r.byV.map(function (x) { return [x.key, x.buoi, x.base, x.kpi, x.total]; }))]], nm);
+    else if (r.pg) xl([["PG", [["Tên PG", "Miền", "Vùng", "Mã NPP", "Tên NPP", "Số điểm bán", "Số buổi", "Tổng thùng", "Buổi đạt KPI", "Thùng tính thưởng", "Chi phí vật dụng", "Lương buổi", "Thưởng KPI", "Tổng"]].concat(r.pg.rows.map(function (x) { return [x.ten, x.mien, x.vung, x.npp, x.nppTen, x.soDiem, x.buoi, x.thung, x.buoiDat, x.thungDat, x.vatDung, x.base, x.kpi, x.total]; }))], ["Theo vùng", [["Vùng", "PG", "Điểm bán", "Số buổi", "Vật dụng", "Lương buổi", "Thưởng KPI", "Tổng"]].concat(r.byV.map(function (x) { return [x.key, x.pg, x.soDiem, x.buoi, x.vatDung, x.base, x.kpi, x.total]; }))], ["Chi tiết buổi", [["Tên PG", "Ngày", "Mã điểm bán", "Tên điểm bán", "Số buổi", "Thùng/buổi", "Đạt KPI", "Thưởng KPI"]].concat([].concat.apply([], r.pg.rows.map(function (g) { return g.ss.map(function (x) { return [g.ten, C.dateVn(x.ngay), x.diem, x.diemTen, x.buoi, x.thung, x.dat ? "Đạt" : "", x.kpi]; }); })))]], nm);
     else if (r.vp) { var gs = r.vp.groups, hd = ["Miền", "Vùng", "NPP"].concat(gs.map(function (x) { return x.ten; })).concat(["Giá trị"]); xl([["VPKM", [hd].concat(r.vp.rows.map(function (x) { return [x.mien, x.vung, x.npp].concat(gs.map(function (y) { return x.qty[y.ten] || 0; })).concat([x.value]); }))]], nm); }
   }
   window.M7 = { show: show, hide: hide, state: S };
