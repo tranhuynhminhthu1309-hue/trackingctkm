@@ -38,14 +38,14 @@
     if (!rows.length && !errors.length) errors.push({ line: 0, msg: "File không có dòng nhân sự." });
     return { rows: rows, errors: errors };
   }
-  /** PG theo file mẫu: Tên PG | Miền | Vùng | Mã NPP | Tên NPP | Mã điểm bán | Tên điểm bán | Ngày | Số buổi | HTS | STC cam | STC Berry | Opao | Yogurt | ADCA Yougurt | ADCA Dâu.
+  /** PG theo file mẫu: Tên PG | Miền | Vùng | Tỉnh | Mã NPP | Tên NPP | Mã điểm bán | Tên điểm bán | Ngày | Số buổi | HTS | STC cam | STC Berry | Opao | Yogurt | ADCA Yougurt | ADCA Dâu.
    *  1 dòng = 1 buổi (nếu có Số buổi > 1 thì sản lượng ghi là của MỖI buổi). Cột Mã PG, Tỉnh/Thành, Thùng bán/buổi, STC, ADCA là tùy chọn (file cũ). */
   function parsePgAoa(aoa) {
     var hi = headerRow(aoa, function (h) { return col(h, ["MA PG", "TEN PG", "HO TEN", "PG"], false) >= 0 && (col(h, ["SO BUOI", "NGAY"]) >= 0); });
-    if (hi < 0) return { rows: [], errors: [{ line: 0, msg: "Không tìm thấy cột Tên PG và Số buổi/Ngày. Dùng file mẫu: Tên PG | Miền | Vùng | Mã NPP | Tên NPP | Mã điểm bán | Tên điểm bán | Ngày | Số buổi | HTS | STC cam | STC Berry | Opao | Yogurt | ADCA Yougurt | ADCA Dâu." }] };
+    if (hi < 0) return { rows: [], errors: [{ line: 0, msg: "Không tìm thấy cột Tên PG và Số buổi/Ngày. Dùng file mẫu: Tên PG | Miền | Vùng | Tỉnh | Mã NPP | Tên NPP | Mã điểm bán | Tên điểm bán | Ngày | Số buổi | HTS | STC cam | STC Berry | Opao | Yogurt | ADCA Yougurt | ADCA Dâu." }] };
     var h = aoa[hi].map(norm), ex = function (n) { return col(h, n, true); };
     var c = { ma: ex(["MA PG"]), ten: col(h, ["TEN PG", "HO TEN"]) >= 0 ? col(h, ["TEN PG", "HO TEN"]) : ex(["PG"]), mien: col(h, ["MIEN"]), vung: col(h, ["VUNG"]), npp: ex(["MA NPP"]) >= 0 ? ex(["MA NPP"]) : col(h, ["MA NPP"]), nppTen: ex(["TEN NPP"]) >= 0 ? ex(["TEN NPP"]) : col(h, ["TEN NPP"]),
-      diem: col(h, ["MA DIEM BAN", "MA KH", "MA CUA HANG"]), diemTen: col(h, ["TEN DIEM BAN", "TEN KH", "TEN CUA HANG"]), tinh: col(h, ["TINH", "THANH PHO", "KHU VUC"]), ngay: col(h, ["NGAY"]), buoi: col(h, ["SO BUOI"]), thung: col(h, ["TONG THUNG", "THUNG BAN"]),
+      diem: col(h, ["MA DIEM BAN", "MA KH", "MA CUA HANG"]), diemTen: col(h, ["TEN DIEM BAN", "TEN KH", "TEN CUA HANG"]), tinh: col(h, ["TINH", "THANH PHO"]), ngay: col(h, ["NGAY"]), buoi: col(h, ["SO BUOI"]), thung: col(h, ["TONG THUNG", "THUNG BAN"]),
       hts: ex(["HTS"]), stcCam: col(h, ["STC CAM"]), stcBerry: col(h, ["STC BERRY"]), opao: ex(["OPAO"]), yogurt: ex(["YOGURT", "YOGURT DRINK", "YOGHURT"]), adcaYo: col(h, ["ADCA YOUGURT", "ADCA YOGURT", "ADCA YOGHURT"]), adcaDau: col(h, ["ADCA DAU"]), stc: ex(["STC"]), adca: ex(["ADCA"]) };
     if (c.npp === c.nppTen) c.nppTen = -1;
     var errors = [], rows = [];
@@ -161,13 +161,13 @@
     (rows || []).forEach(function (r) {
       var k = (r.ma || r.ten) + "|" + (r.npp || ""), g = by[k];
       if (!g) { g = by[k] = { ma: r.ma, ten: r.ten, mien: r.mien, vung: r.vung, npp: r.npp, nppTen: r.nppTen, tinh: r.tinh, buoi: 0, thung: 0, buoiDat: 0, thungDat: 0, soDiem: 0, base: 0, vatDung: 0, kpi: 0, total: 0, high: false, ss: [] }; g._d = {}; order.push(k); }
-      var txt = [r.tinh, r.vung, r.nppTen].filter(Boolean).join(" "), hi = areaHit(txt, cfg.areas); if (!txt) noArea++; if (hi) g.high = true;
+      var txt = r.tinh || [r.vung, r.nppTen].filter(Boolean).join(" "), hi = areaHit(txt, cfg.areas); if (!r.tinh) noArea++; if (hi) g.high = true;
       var th = pgThung(r), b = Number(r.buoi) || 0, rate = hi ? cfg.high : cfg.base, dat = b > 0 && th >= kmin - 1e-9 && th > 0, kp = dat ? r4(b * th * krate) : 0, dk = r.diem || r.diemTen;
       g.buoi += b; g.thung = r4(g.thung + b * th); g.base = r4(g.base + b * rate); g.kpi = r4(g.kpi + kp); if (dat) { g.buoiDat += b; g.thungDat = r4(g.thungDat + b * th); }
       if (dk) g._d[norm(dk)] = 1; else if (b > 0) noDiem++;
       g.ss.push({ ngay: r.ngay, diem: r.diem, diemTen: r.diemTen, buoi: b, thung: th, dat: dat, kpi: kp, rate: rate });
     });
-    if (noArea) warnings.push({ level: "warn", msg: noArea + " dòng không có Tỉnh/Thành, Vùng hay Tên NPP nên khu vực mức cao không xác định được (tính mức thường)." });
+    if (noArea) warnings.push({ level: "warn", msg: noArea + " dòng không có cột Tỉnh nên khu vực mức cao (Hà Nội, TP HCM) tạm xác định theo Vùng/Tên NPP; nên điền Tỉnh để chính xác (vùng Hà Nội 1 có cả Vĩnh Phúc...)." });
     if (noDiem && vd > 0) warnings.push({ level: "warn", msg: noDiem + " dòng không có Mã/Tên điểm bán nên chưa tính chi phí vật dụng cho điểm bán đó." });
     if (!(cfg.base > 0)) warnings.push({ level: "error", msg: "Chưa cấu hình lương/buổi." });
     var out = order.map(function (k) { var g = by[k]; g.soDiem = Object.keys(g._d).length; delete g._d; g.vatDung = r4(g.soDiem * vd); g.base = r2(g.base); g.vatDung = r2(g.vatDung); g.kpi = r2(g.kpi); g.total = r2(g.base + g.vatDung + g.kpi); return g; });
