@@ -7,7 +7,8 @@
     { k: "hang", n: "Khuyến mãi bằng hàng", src: "CTKM Basic (đã lưu)" }, { k: "ck", n: "Khuyến mãi chiết khấu", src: "CTKM On top" },
     { k: "clear", n: "Chương trình clear date", src: "CTKM Cận date (đã lưu)" }, { k: "si", n: "Chương trình Shop sỉ", src: "CTTL Shop sỉ" },
     { k: "sua", n: "Chương trình Shop sữa", src: "CTTB Shop sữa + CK tích lũy quý + Hàng mẫu Sampling + PG sampling" }, { k: "tb", n: "Chương trình trưng bày", src: "CTTB Sữa, Frozen, Tủ đông Want Want × Bảng giá NPP" },
-    { k: "hm", n: "Hàng mẫu (CTKM)", src: "Hàng mẫu CTKM (SL phân bổ × giá NPP)" }, { k: "vp", n: "KM cho người tiêu dùng", src: "VPKM cho KH Shop sữa (BC 2.2 × đơn giá vật phẩm)" }];
+    { k: "hm", n: "Hàng mẫu (CTKM)", src: "Hàng mẫu CTKM (SL phân bổ × giá NPP)" }, { k: "vp", n: "KM cho người tiêu dùng", src: "VPKM cho KH Shop sữa (BC 2.2 × đơn giá vật phẩm)" },
+    { k: "sampling", n: "Chương trình Sampling", src: "Kết quả chương trình Sampling (sẽ tính sau)" }];
   var TB_NAMES = { sua: "Trưng bày Sữa (lốc ADCA)", fz: "Frozen thường (thùng Frozen 201ml)", ww: "Tủ đông Want Want (thùng Frozen 201ml)" };
   function rnd(x) { return Math.round(x); }
   function pad(n) { return (n < 10 ? "0" : "") + n; }
@@ -146,6 +147,7 @@
     out.vp = !m7 ? { state: "missing", actual: null, notes: ["Chưa đọc được dữ liệu VPKM của tháng " + inp.month + " (cần quyền admin hoặc chưa kết nối)."], detail: null }
       : !m7.vp.has ? { state: "missing", actual: null, notes: ["Chưa tải BC 2.2 cho VPKM tháng " + inp.month + " (Shop sữa → VPKM cho KH)."].concat(warnNotes(m7.vp.warnings)), detail: null }
       : { state: "ok", actual: rnd(m7.vp.total), notes: warnNotes(m7.vp.warnings), drivers: [drv("Vùng", m7.vp.byVung), drv("Vật phẩm", m7.vp.byItem)], detail: { head: ["Vùng", "Thành tiền (đ)"], rows: m7.vp.byVung.map(function (x) { return [x.key, rnd(x.cur)]; }) } };
+    out.sampling = { state: "later", actual: null, notes: ["Ngân sách chương trình Sampling = kết quả chương trình Sampling; phần kết quả sẽ được bổ sung sau nên tạm chưa so sánh."], detail: null };
     out.tb = tbGroup(inp.cttb && inp.cttb.rows, inp.cttb && inp.cttb.has, inp.prices, inp.cfg, inp.month, inp.priceAt);
     return out;
   }
@@ -154,17 +156,18 @@
     return CATS.map(function (c) {
       var g = res[c.k], b = budgets && budgets[c.k] != null ? budgets[c.k] : null, a = g.actual;
       var pct = b > 0 && a !== null ? a / b : null, dev = b !== null && a !== null ? b - a : null, lvl = "na";
-      if (g.state === "missing" || a === null) lvl = "missing"; else if (b === null) lvl = "nobudget"; else if (a > b) lvl = "over"; else if (pct >= 0.9) lvl = "warn"; else lvl = "ok";
+      if (g.state === "later") lvl = "later"; else if (g.state === "missing" || a === null) lvl = "missing"; else if (b === null) lvl = "nobudget"; else if (a > b) lvl = "over"; else if (pct >= 0.9) lvl = "warn"; else lvl = "ok";
       return { k: c.k, n: c.n, src: c.src, budget: b, actual: a, dev: dev, pct: pct, level: lvl, state: g.state, notes: g.notes || [], detail: g.detail, qty: g.qty, meta: g.meta, missing: g.missing, used: g.used, ckQuarter: g.ckQuarter, drivers: g.drivers || [] };
     });
   }
   /** Cộng nhiều tháng (xem theo Quý): mỗi nhóm cộng ngân sách + thực chi; thiếu dữ liệu 1 tháng => nhóm đó 'partial' kèm nêu tháng thiếu. */
   function combine(list, opts) { // list: [{month, groups: withBudget(...)}]; opts.suaCk = {full, actual, detail} của quý (cộng ĐÚNG MỘT LẦN vào Shop sữa)
     return CATS.map(function (c, i) {
-      var b = 0, hasB = false, a = 0, hasA = false, notes = [], lv = "ok", rows = [], head = null, state = "ok", miss = [];
+      var later = false, b = 0, hasB = false, a = 0, hasA = false, notes = [], lv = "ok", rows = [], head = null, state = "ok", miss = [];
       list.forEach(function (x) {
         var g = x.groups[i]; if (g.budget !== null) { b += g.budget; hasB = true; }
-        if (g.actual !== null) { a += g.actual; hasA = true; } else miss.push(x.month);
+        if (g.actual !== null) { a += g.actual; hasA = true; } else if (g.state !== "later") miss.push(x.month);
+        if (g.state === "later") later = true;
         if (g.state === "partial") state = "partial"; g.notes.forEach(function (n) { if (notes.indexOf(n) < 0) notes.push(n); });
         if (g.detail) { head = g.detail.head; g.detail.rows.forEach(function (r) { rows.push([x.month].concat(r)); }); }
       });
@@ -175,7 +178,7 @@
       }
       if (miss.length) { state = hasA ? "partial" : "missing"; notes.push("Thiếu dữ liệu tháng " + miss.join(", ") + "."); }
       var bb = hasB ? b : null, aa = hasA ? a : null, pct = bb > 0 && aa !== null ? aa / bb : null;
-      if (aa === null) lv = "missing"; else if (bb === null) lv = "nobudget"; else if (aa > bb) lv = "over"; else if (pct >= 0.9) lv = "warn";
+      if (later) { lv = "later"; state = "later"; } else if (aa === null) lv = "missing"; else if (bb === null) lv = "nobudget"; else if (aa > bb) lv = "over"; else if (pct >= 0.9) lv = "warn";
       return { k: c.k, n: c.n, src: c.src, budget: bb, actual: aa, dev: bb !== null && aa !== null ? bb - aa : null, pct: pct, level: lv, state: state, notes: notes, detail: head ? { head: ["Tháng"].concat(head), rows: rows } : null };
     });
   }
