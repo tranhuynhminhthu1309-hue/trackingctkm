@@ -6,7 +6,8 @@
   var CATS = [
     { k: "hang", n: "Khuyến mãi bằng hàng", src: "CTKM Basic (đã lưu)" }, { k: "ck", n: "Khuyến mãi chiết khấu", src: "CTKM On top" },
     { k: "clear", n: "Chương trình clear date", src: "CTKM Cận date (đã lưu)" }, { k: "si", n: "Chương trình Shop sỉ", src: "CTTL Shop sỉ" },
-    { k: "sua", n: "Chương trình Shop sữa", src: "CTTB Shop sữa + CK tích lũy quý" }, { k: "tb", n: "Chương trình trưng bày", src: "CTTB Sữa, Frozen, Tủ đông Want Want × Bảng giá NPP" }];
+    { k: "sua", n: "Chương trình Shop sữa", src: "CTTB Shop sữa + CK tích lũy quý + Hàng mẫu Sampling + PG sampling" }, { k: "tb", n: "Chương trình trưng bày", src: "CTTB Sữa, Frozen, Tủ đông Want Want × Bảng giá NPP" },
+    { k: "hm", n: "Hàng mẫu (CTKM)", src: "Hàng mẫu CTKM (SL phân bổ × giá NPP)" }, { k: "vp", n: "KM cho người tiêu dùng", src: "VPKM cho KH Shop sữa (BC 2.2 × đơn giá vật phẩm)" }];
   var TB_NAMES = { sua: "Trưng bày Sữa (lốc ADCA)", fz: "Frozen thường (thùng Frozen 201ml)", ww: "Tủ đông Want Want (thùng Frozen 201ml)" };
   function rnd(x) { return Math.round(x); }
   function pad(n) { return (n < 10 ? "0" : "") + n; }
@@ -100,7 +101,21 @@
       detail: { head: ["Chương trình", "NPP", "Vùng", "Số KH đạt", "SL quà", "Giá trị (đ)"], rows: Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return b.amount - a.amount; }).map(function (x) { return [TB_NAMES[x.p] || x.p, x.mp + (x.np ? " - " + x.np : ""), x.vung, x.kh, x.qty, rnd(x.amount)]; }) } };
   }
 
-  /** Gộp 6 nhóm của 1 tháng. in: {month, budgets:{k:số|null}, basic:{agg,run}, clear:{agg,run}, old:{rows,names,T}|null, cttb:{rows,has}, prices, cfg, priceAt, quarter:boolean} */
+  /** Gói số liệu Phase 6 (Hàng mẫu CTKM, Hàng mẫu Sampling, PG sampling, VPKM) của 1 tháng cho Dashboard.
+   *  M = M7CALC; d = kết quả m7.get của tháng (null nếu không đọc được); opts = {month, prices, priceAt}. Chỉ ĐỌC, dùng đúng hàm tính của các trang Phase 6. */
+  function m7Pack(M, d, opts) {
+    if (!d || d.ok === false) return null;
+    var hm = M.calcHm(d.hmcfg || { lines: [] }, d.nv || [], opts), sp = M.calcSp(d.spcfg || { lines: [] }, opts), pg = M.calcPg(Object.assign({}, M.DEFAULT_PG, d.pgcfg || {}), d.pg || []), vp = M.calcVp(d.vpcfg || M.DEFAULT_VP, d.vp || []);
+    var byV = M.groupHm(hm, "vung"), vv = M.groupBy(vp.rows.map(function (r) { return { vung: r.vung, value: r.value }; }), "vung", ["value"]);
+    return {
+      hm: { has: (hm.lines || []).length > 0 && (hm.rows || []).length > 0, total: hm.total, warnings: hm.warnings || [], byVung: byV.map(function (x) { return { key: x.vung || "(không vùng)", cur: x.value }; }), byLine: (hm.lines || []).map(function (l) { return { key: (l.sku + " " + (l.name || "")).trim(), cur: l.value }; }) },
+      sp: { has: (sp.lines || []).length > 0, total: sp.total, warnings: sp.warnings || [], byLine: (sp.lines || []).map(function (l) { return { key: (l.sku + " " + (l.name || "")).trim(), cur: l.value }; }) },
+      pg: { has: (pg.rows || []).length > 0, total: pg.total.total, warnings: pg.warnings || [], parts: { vatDung: pg.total.vatDung, base: pg.total.base, kpi: pg.total.kpi }, byVung: M.groupBy(pg.rows.map(function (r) { return { vung: r.vung, t: r.total }; }), "vung", ["t"]).map(function (x) { return { key: x.key || "(không vùng)", cur: x.t }; }) },
+      vp: { has: (vp.rows || []).length > 0, total: vp.total.value, warnings: vp.warnings || [], byVung: vv.map(function (x) { return { key: x.key || "(không vùng)", cur: x.value }; }), byItem: vp.groups.map(function (g) { return { key: g.ten, cur: Math.round((vp.total.qty[g.ten] || 0) * g.gia) }; }) }
+    };
+  }
+  function warnNotes(w) { return (w || []).filter(function (x) { return x.level !== "info"; }).slice(0, 3).map(function (x) { return x.msg; }); }
+  /** Gộp các nhóm của 1 tháng. in: {month, budgets:{k:số|null}, basic:{agg,run}, clear:{agg,run}, old:{rows,names,T}|null, cttb:{rows,has}, prices, cfg, priceAt, quarter:boolean} */
   function monthResult(inp) {
     var out = {}, old = inp.old ? oldGroups(inp.old.rows || [], inp.old.names, inp.old.T) : null;
     out.hang = kmGroup(inp.basic && inp.basic.agg, inp.basic && inp.basic.run, "basic", "CTKM Basic");
@@ -113,8 +128,24 @@
       if (ckq && ckq.full) { act = (act || 0) + ckq.actual; if (shop.amount === null) st = "partial"; }
       else { notes.push("Chưa đủ dữ liệu 3 tháng của quý để tính CK tích lũy Shop sữa."); if (st === "ok") st = "partial"; }
     } else notes.push("CK tích lũy 3 tháng của Shop sữa được ghi nhận ở chế độ xem theo Quý (không cộng vào tháng).");
-    out.sua = { state: st, actual: act === null ? null : rnd(act), notes: notes, drivers: shop.drivers || [], ckQuarter: ckq && ckq.full ? ckq.actual : null,
+    var m7 = inp.m7 || null, parts = [], miss7 = [];
+    parts.push({ key: "CTTB Shop sữa", cur: shop.amount === null ? 0 : shop.amount });
+    if (inp.quarter) parts.push({ key: "CK tích lũy quý", cur: ckq && ckq.full ? ckq.actual : 0 });
+    if (!m7) { notes.push("Chưa đọc được Hàng mẫu Sampling và PG sampling của tháng " + inp.month + " (cần quyền admin hoặc chưa kết nối): chưa gồm hai khoản này."); if (st === "ok") st = "partial"; }
+    else {
+      if (m7.sp.has) { act = (act || 0) + m7.sp.total; parts.push({ key: "Hàng mẫu Sampling", cur: m7.sp.total }); if (st === "missing") st = "partial"; notes = notes.concat(warnNotes(m7.sp.warnings)); } else miss7.push("Hàng mẫu Sampling");
+      if (m7.pg.has) { act = (act || 0) + m7.pg.total; parts.push({ key: "PG sampling", cur: m7.pg.total }); if (st === "missing") st = "partial"; notes = notes.concat(warnNotes(m7.pg.warnings)); } else miss7.push("PG sampling");
+      if (miss7.length) notes.push("Chưa nhập " + miss7.join(", ") + " tháng " + inp.month + " (tính 0).");
+    }
+    var sd = (shop.drivers || []).slice(); if (m7 && (m7.sp.has || m7.pg.has)) sd.unshift(drv("Cấu phần ngân sách Shop sữa", parts));
+    out.sua = { state: st, actual: act === null ? null : rnd(act), notes: notes, drivers: sd, ckQuarter: ckq && ckq.full ? ckq.actual : null, parts: parts,
       detail: { head: ["Vùng", "Số KH đạt", "Thưởng trưng bày Shop sữa (đ)"], rows: shop.rows, extra: ckq && ckq.detail && inp.quarter ? ckq.detail : null } };
+    out.hm = !m7 ? { state: "missing", actual: null, notes: ["Chưa đọc được dữ liệu Hàng mẫu CTKM của tháng " + inp.month + " (cần quyền admin hoặc chưa kết nối)."], detail: null }
+      : !m7.hm.has ? { state: "missing", actual: null, notes: ["Chưa nhập Hàng mẫu CTKM tháng " + inp.month + " (chọn sản phẩm/số lượng và tải định biên nhân sự ở CTKM → Hàng mẫu)."].concat(warnNotes(m7.hm.warnings)), detail: null }
+      : { state: (m7.hm.warnings || []).some(function (w) { return /giá/i.test(w.msg); }) ? "partial" : "ok", actual: rnd(m7.hm.total), notes: warnNotes(m7.hm.warnings), drivers: [drv("Vùng", m7.hm.byVung), drv("Sản phẩm", m7.hm.byLine)], detail: { head: ["Vùng", "Thành tiền (đ)"], rows: m7.hm.byVung.map(function (x) { return [x.key, rnd(x.cur)]; }) } };
+    out.vp = !m7 ? { state: "missing", actual: null, notes: ["Chưa đọc được dữ liệu VPKM của tháng " + inp.month + " (cần quyền admin hoặc chưa kết nối)."], detail: null }
+      : !m7.vp.has ? { state: "missing", actual: null, notes: ["Chưa tải BC 2.2 cho VPKM tháng " + inp.month + " (Shop sữa → VPKM cho KH)."].concat(warnNotes(m7.vp.warnings)), detail: null }
+      : { state: "ok", actual: rnd(m7.vp.total), notes: warnNotes(m7.vp.warnings), drivers: [drv("Vùng", m7.vp.byVung), drv("Vật phẩm", m7.vp.byItem)], detail: { head: ["Vùng", "Thành tiền (đ)"], rows: m7.vp.byVung.map(function (x) { return [x.key, rnd(x.cur)]; }) } };
     out.tb = tbGroup(inp.cttb && inp.cttb.rows, inp.cttb && inp.cttb.has, inp.prices, inp.cfg, inp.month, inp.priceAt);
     return out;
   }
@@ -187,6 +218,6 @@
     return out;
   }
 
-  root.M6CALC = { analyze: analyze, siWater: siWater, prevMonth: prevMonth, CATS: CATS, TB_NAMES: TB_NAMES, monthEnd: monthEnd, quarterOf: quarterOf, kmGroup: kmGroup, oldGroups: oldGroups, cttbWin: cttbWin, shopGroup: shopGroup, tbGroup: tbGroup, monthResult: monthResult, withBudget: withBudget, combine: combine };
+  root.M6CALC = { analyze: analyze, siWater: siWater, prevMonth: prevMonth, CATS: CATS, TB_NAMES: TB_NAMES, monthEnd: monthEnd, quarterOf: quarterOf, kmGroup: kmGroup, oldGroups: oldGroups, cttbWin: cttbWin, shopGroup: shopGroup, tbGroup: tbGroup, monthResult: monthResult, m7Pack: m7Pack, withBudget: withBudget, combine: combine };
   if (typeof module !== "undefined" && module.exports) module.exports = root.M6CALC;
 })(typeof window !== "undefined" ? window : globalThis);

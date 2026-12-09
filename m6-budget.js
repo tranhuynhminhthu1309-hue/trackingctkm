@@ -1,4 +1,4 @@
-/* ===== M6 · Dashboard tổng quan ngân sách (6 nhóm): ngân sách duyệt, thực chi, chênh lệch, cảnh báo, drill-down, chốt số =====
+/* ===== M6 · Dashboard tổng quan ngân sách (8 nhóm): ngân sách duyệt, thực chi, chênh lệch, cảnh báo, drill-down, chốt số =====
  * Chỉ ĐỌC số liệu của các module (không đổi công thức). Cần: m6-calc.js, m4-calc.js (priceAt), m4-lib.js. Backend: m4.gs (act ns.*).
  * Tải sau m4km.js, trước m5-nav.js. Chỉ admin xem (ngân sách duyệt là số nhạy cảm). */
 (function () {
@@ -58,11 +58,11 @@
   function closesOf(m) { var o = null; ((S.ns && S.ns.closes) || []).forEach(function (x) { if (x.month === m) { o = o || { ver: x.ver, at: x.at, by: x.by, byCat: {} }; C.CATS.forEach(function (c) { if (c.n === x.cat) o.byCat[c.k] = x; }); } }); return o; }
   function computeMonth(m) {
     if (S.cache[m]) return Promise.resolve(S.cache[m]);
-    return Promise.all([get("km.init", "&thang=" + encodeURIComponent(m)), getCttb(m), get("cn.get", "&thang=" + encodeURIComponent(m)).catch(function () { return null; }), ensureOld(m)]).then(function (r) {
+    return Promise.all([get("km.init", "&thang=" + encodeURIComponent(m)), getCttb(m), get("cn.get", "&thang=" + encodeURIComponent(m)).catch(function () { return null; }), ensureOld(m), get("m7.get", "&thang=" + encodeURIComponent(m)).catch(function () { return null; })]).then(function (r) {
       var km = r[0] || {}, ct = r[1] || {}, old = r[3], cnr = r[2] && r[2].ok && r[2].month === m ? r[2].rows || [] : []; if (km.ok === false && km.authError) throw new Error(km.error || "Cần đăng nhập.");
       var run = km.ok && km.run && km.month === m ? km.run : null, rows = ct.ok && ct.thang === m ? (ct.rows || []) : [];
       return (function () {
-        var inp = { month: m, basic: { agg: run ? km.agg : [], run: run }, clear: { agg: run ? km.agg : [], run: run }, old: old, cttb: { rows: rows, has: rows.some(function (x) { return x[0] !== "META"; }) }, prices: S.gia || [], cfg: S.ns.cfg, priceAt: K.priceAt, quarter: false, cn: { rows: cnr } };
+        var inp = { month: m, basic: { agg: run ? km.agg : [], run: run }, clear: { agg: run ? km.agg : [], run: run }, old: old, cttb: { rows: rows, has: rows.some(function (x) { return x[0] !== "META"; }) }, prices: S.gia || [], cfg: S.ns.cfg, priceAt: K.priceAt, quarter: false, cn: { rows: cnr }, m7: (window.M7CALC && r[4] && r[4].ok && r[4].month === m) ? C.m7Pack(window.M7CALC, r[4], { month: m, prices: S.gia || [], priceAt: K.priceAt }) : null };
         var res = C.monthResult(inp), ck = old ? C.oldGroups(old.rows, old.names, old.T).suaCk : null;
         return (S.cache[m] = { res: res, suaCk: ck, hasOld: !!old, at: new Date() });
       })();
@@ -89,7 +89,7 @@
     S.busy = "Đang tính tháng " + S.month + "..."; render();
     var ms = S.view === "quarter" ? C.quarterOf(S.month) : [S.month], out = [], chain = Promise.resolve(), cur = S.month, pm = C.prevMonth(cur);
     ms.forEach(function (m) { // tải trước các lời gọi máy chủ của mọi tháng cùng lúc (đọc song song); phần nạp màn Số suất cũ vẫn tuần tự vì dùng chung biến của màn cũ
-      get("km.init", "&thang=" + encodeURIComponent(m)).catch(function () {}); get("cn.get", "&thang=" + encodeURIComponent(m)).catch(function () {}); });
+      get("km.init", "&thang=" + encodeURIComponent(m)).catch(function () {}); get("cn.get", "&thang=" + encodeURIComponent(m)).catch(function () {}); get("m7.get", "&thang=" + encodeURIComponent(m)).catch(function () {}); });
     ms.forEach(function (m) { chain = chain.then(function () { S.busy = "Đang đọc số liệu tháng " + m + "..."; render(); return computeMonth(m); }).then(function (c) { out.push({ month: m, c: c }); }); });
     return chain.then(function () {
       var list = out.map(function (x) { return { month: x.month, groups: C.withBudget(x.c.res, budgetsOf(x.month)) }; });
@@ -124,7 +124,7 @@
       var lv = LV[g.level] || LV.missing; return '<div style="margin-top:10px"><b>' + E(g.n) + '</b> <span class="chip ' + lv[2] + '">' + lv[0] + " " + lv[1] + "</span>" + (an[g.k] ? anHtml(an[g.k], false) : '<p class="nt"><span class="sp2"></span>Đang đọc số liệu tháng trước để phân tích...</p>') + '<button class="m6ad" data-g="' + g.k + '">Xem bảng chi tiết</button></div>'; }).join("") + "</div>";
   }
   function render() {
-    var canEdit = !!(S.ns && S.ns.auth && S.ns.auth.canEdit), h = '<h2 style="margin:0 0 4px">Dashboard tổng quan ngân sách</h2><p class="sub" style="margin:0 0 12px">6 nhóm ngân sách: số được duyệt so với số thực chi tính từ các module (không đổi công thức). Số chưa chốt là <b>tạm tính</b>; bấm <b>Chốt số</b> để lưu ảnh chụp.</p>';
+    var canEdit = !!(S.ns && S.ns.auth && S.ns.auth.canEdit), h = '<h2 style="margin:0 0 4px">Dashboard tổng quan ngân sách</h2><p class="sub" style="margin:0 0 12px">8 nhóm ngân sách: số được duyệt so với số thực chi tính từ các module (không đổi công thức). Số chưa chốt là <b>tạm tính</b>; bấm <b>Chốt số</b> để lưu ảnh chụp.</p>';
     if (S.busy) h += '<div class="card"><span class="sp2"></span>' + E(S.busy) + "</div>";
     if (S.err) h += '<div class="warn err">' + E(S.err) + "</div>";
     if (S.flash) h += '<div class="warn" style="border-color:var(--acc)">' + E(S.flash) + "</div>";
@@ -136,7 +136,7 @@
         '<span class="chip ' + (S.view === "month" ? (cl ? "ok" : "wn") : "mut") + '" id="m6st">' + (S.view === "quarter" ? "Xem tổng quý (" + E(C.quarterOf(S.month)[0].slice(5)) + "–" + E(C.quarterOf(S.month)[2].slice(5)) + ")" : cl ? "✓ Đã chốt lần " + cl.ver + " · " + E(cl.at) + " · " + E(cl.by) : "▲ Tạm tính (chưa chốt)") + "</span></div>";
       if (S.res) {
         var gs = S.res.groups, T = totals(gs), left = T.b !== null && T.a !== null ? T.b - T.a : null;
-        h += '<div class="kp"><div class="k"><span>Ngân sách được duyệt</span><b>' + (T.b === null ? "–" : nf(T.b)) + ' đ</b></div><div class="k"><span>Thực chi (6 nhóm)</span><b>' + (T.a === null ? "–" : nf(T.a)) + ' đ</b></div>' +
+        h += '<div class="kp"><div class="k"><span>Ngân sách được duyệt</span><b>' + (T.b === null ? "–" : nf(T.b)) + ' đ</b></div><div class="k"><span>Thực chi (8 nhóm)</span><b>' + (T.a === null ? "–" : nf(T.a)) + ' đ</b></div>' +
           '<div class="k"><span>' + (left !== null && left < 0 ? "Vượt ngân sách" : "Còn lại") + "</span><b" + (left !== null && left < 0 ? ' style="color:var(--r)"' : "") + ">" + (left === null ? "–" : nf(Math.abs(left))) + ' đ</b></div><div class="k"><span>% sử dụng</span><b>' + (T.b > 0 && T.a !== null ? pc(T.a / T.b) : "–") + "</b></div></div>";
         var showCl = S.view === "month" && cl;
         h += '<div class="card tw"><table class="kt"><thead><tr><th>Nhóm ngân sách</th><th class="n">Duyệt (đ)</th><th class="n">Thực chi (đ)</th><th class="n">Chênh lệch (đ)</th><th>% sử dụng</th><th>Trạng thái</th>' + (showCl ? '<th class="n">Số đã chốt (đ)</th><th class="n">Lệch so với chốt</th>' : "") + "</tr></thead><tbody>" + gs.map(function (g) {
@@ -161,7 +161,7 @@
     h += '<details class="card" id="m6cfg"' + (S.open.m6cfg ? " open" : "") + '><summary><b>Quy đổi giá quà Trưng bày (SKU × Bảng giá NPP)</b></summary><div style="margin-top:10px"><p class="sub" style="margin:0 0 8px">Mỗi chương trình trưng bày khai 1 SKU tham chiếu. Giá trị quà = SL quà × hệ số × giá lẻ (hoặc giá thùng) của SKU đó theo <b>NPP + ngày cuối tháng</b>. Thiếu giá thì để 0 và cảnh báo, không lấy giá NPP/SKU khác.' + (S.ns.cfgCustom ? "" : " Đang dùng cấu hình mặc định.") + '</p><div class="cg">' +
       ["sua", "fz", "ww"].map(function (k) { var c = cfg[k]; return '<fieldset><legend><b>' + E(C.TB_NAMES[k]) + '</b></legend><label>SKU tham chiếu<input type="text" data-cf="' + k + '.sku" value="' + E(c.sku) + '"></label><label>Cách tính<select data-cf="' + k + '.basis"><option value="unit"' + (c.basis === "unit" ? " selected" : "") + '>Giá lẻ (hộp/cây/túi) × hệ số</option><option value="case"' + (c.basis === "case" ? " selected" : "") + '>Giá thùng × hệ số</option></select></label><label>Hệ số (vd lốc ADCA = 4 hộp)<input type="number" step="any" min="0" data-cf="' + k + '.mult" value="' + E(c.mult) + '"></label></fieldset>'; }).join("") +
       '</div><div class="fl" style="margin-top:10px"><button class="p" id="m6cs">Lưu cấu hình</button></div></div></details>';
-    h += '<details class="card" id="m6cl"' + (S.open.m6cl ? " open" : "") + '><summary><b>Chốt số</b></summary><div style="margin-top:10px"><p class="sub" style="margin:0 0 8px">Chốt số lưu ảnh chụp 6 nhóm của <b>tháng đang chọn</b> (ngân sách duyệt, thực chi, giá đã dùng). Sau khi chốt, nếu dữ liệu nguồn đổi, Dashboard báo chênh lệch so với số đã chốt. Chốt lại sẽ thay bản trước (bản cũ vẫn lưu trong lịch sử).</p>' +
+    h += '<details class="card" id="m6cl"' + (S.open.m6cl ? " open" : "") + '><summary><b>Chốt số</b></summary><div style="margin-top:10px"><p class="sub" style="margin:0 0 8px">Chốt số lưu ảnh chụp 8 nhóm của <b>tháng đang chọn</b> (ngân sách duyệt, thực chi, giá đã dùng). Sau khi chốt, nếu dữ liệu nguồn đổi, Dashboard báo chênh lệch so với số đã chốt. Chốt lại sẽ thay bản trước (bản cũ vẫn lưu trong lịch sử).</p>' +
       (S.view !== "month" ? '<div class="nt">Chọn xem theo Tháng để chốt số.</div>' : '<button class="p" id="m6c1"' + (S.res && !S.busy ? "" : " disabled") + ">" + (cl ? "Chốt lại tháng " : "Chốt số tháng ") + E(S.month) + "</button>" + (cl ? ' <button id="m6c2">Mở lại (bỏ chốt)</button>' : "")) + "</div></details>";
     return h;
   }
