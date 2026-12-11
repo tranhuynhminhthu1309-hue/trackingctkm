@@ -98,12 +98,13 @@
     if (window.M6) window.M6.hide();
     if (window.M7) window.M7.hide();
     legacyClick("old"); // luôn về trạng thái sạch trước: ẩn M3/M4, hiện màn cũ
+    window.M3LOCK = "";
     if (it.kind === "ns") { document.body.classList.add("m3on"); if (window.M6) window.M6.show(); else phPage("dash"); }
     else if (it.kind === "m7") { document.body.classList.add("m3on"); if (window.M7) window.M7.show(it.m7); else phPage(it.k); }
     else if (it.kind === "ph") { document.body.classList.add("m3on"); phPage(it.k === "dash" ? "dash" : it.k); }
     else if (it.kind === "km") { if (window.M4KM) { document.body.classList.add("m3on"); window.M4KM.show(it.km); } else { document.body.classList.add("m3on"); phPage(it.k); } }
     else if (it.kind === "m4") legacyClick(it.v);
-    else if (it.kind === "m3") { legacyClick("m3"); var f = q("#m3fp"); if (f) { f.value = it.prog; f.dispatchEvent(new Event("change", { bubbles: true })); } }
+    else if (it.kind === "m3") { legacyClick("m3"); window.M3LOCK = it.prog || ""; var f = q("#m3fp"); if (f) { f.value = it.prog; f.dispatchEvent(new Event("change", { bubbles: true })); } }
     else if (it.kind === "data") { body("m5data"); note.hidden = false; }
     else if (it.kind === "old") {
       body("m5v", it.chip); var t = q('#tabs [data-v="' + it.tab + '"]'); if (t) t.click();

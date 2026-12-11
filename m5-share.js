@@ -34,7 +34,7 @@
     var l54 = $("m3f54") && $("m3f54").closest("label"); if (l54) l54.hidden = true; // BC 5.4 chỉ chọn một lần ở khung trên
     var note = document.createElement("p"); note.id = "m3dnote"; note.className = "sub";
     note.innerHTML = 'Dữ liệu CTTB (BC 7.2, doanh số, BC 5.4, tủ đông Want Want) được tải <b>một lần</b> ở mục <a href="#data" id="m3dgo">Quản lý dữ liệu</a> và dùng chung cho cả 4 chương trình. <span id="m3dst"></span>';
-    m3up.insertAdjacentElement("beforebegin", note);
+    (m3up.closest("#m3main") || m3up.parentNode).appendChild(note); // ghi chú xuống cuối trang
     var css = document.createElement("style");
     css.textContent = "#m3up{display:none!important}#m5cttb{display:none}body.m5data #m5cttb{display:block}#m5cttb .up{display:grid;gap:10px}";
     document.head.appendChild(css);
