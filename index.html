@@ -5,7 +5,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700&display=swap" rel="stylesheet">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
-#bnsi,#bnsua{display:none}body.m5c-si #bnsi,body.m5c-sua #bnsua{display:inline-block}
+#dbody td{white-space:nowrap}#bnsi,#bnsua{display:none}body.m5c-si #bnsi,body.m5c-sua #bnsua{display:inline-block}
 :root{--bg:#f5f6f4;--card:#fff;--ink:#16231f;--mute:#62706b;--line:#dde2de;--acc:#1f5f4a;--g:#1f8a4c;--y:#c98a00;--r:#c8372d;--gb:#e1f3e8;--yb:#fbf0cf;--rb:#fbe1de;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101815;--card:#18231f;--ink:#e8efeb;--mute:#93a39c;--line:#2a3a34;--acc:#5fc79d;--gb:#17382a;--yb:#3a3015;--rb:#43201d}}
 :root[data-theme="dark"]{--bg:#101815;--card:#18231f;--ink:#e8efeb;--mute:#93a39c;--line:#2a3a34;--acc:#5fc79d;--gb:#17382a;--yb:#3a3015;--rb:#43201d}
@@ -391,7 +391,7 @@ function bonusSiRows(){var fm=$("#fm").value,fv=$("#fv").value,mo=monthLbl(),A=[
     var o=nppOf(x.mp,x.np,x.tinh,x.mien||mien,x.v||vung),ds=Math.round(x.ds),mn=siMin(x),a=ckAmt("si",x.m,x.ds),ok=a>0;
     A.push(["SHOP SỈ",mo,String(o.mien).toUpperCase(),String(o.vung).toUpperCase(),tinhName(o.tinh),x.mp,o.np,o.tt,x.k,x.kn,{"1":"A","2":"B"}[x.m]||x.m,x.lv,mn,ds,ok?"ĐẠT":"-",a])});
   return A.sort(bonusCmp)}
-function bonusCmp(a,b){return(a[2]+a[3]+a[4]+a[5]+a[8]).localeCompare(b[2]+b[3]+b[4]+b[5]+b[8],"vi")}
+function bonusCmp(a,b,i){i=i||8;return(a[2]+a[3]+a[4]+a[5]+a[i]).localeCompare(b[2]+b[3]+b[4]+b[5]+b[i],"vi")}
 var BSI_H=["KEYSHOP/SHOP SỈ","MONTH","Vùng","Khu vực","Tên tỉnh","Mã NPP","Tên NPP","Tình trạng NPP","Mã khách hàng","Tên khách hàng","Mức đăng ký","Tên mức","Doanh số tối thiểu","Doanh số thực tế tháng/quý","Kết quả","Tiền thưởng"];
 /* hộp thoại dùng chung: H tiêu đề, A dòng, num = cột số, kq = cột Kết quả (ĐẠT / -) */
 function showBonus(title,sum,H,A,num,kq,fname){DETH=H;DETA=A;DETN=fname;DETPRE="";
@@ -411,11 +411,11 @@ function bonusSuaRows(){var fm=$("#fm").value,fv=$("#fv").value,cm=curMonth(),Q=
   Q.forEach(function(m){var a=m===cm?L58.filter(function(x){return x.p==="sua"}):(SQ[m]||[]);a.forEach(function(x){var c=K[x.k]||(K[x.k]={d:0,n:0,t:0,x:x});c.d+=x.ds;c.n++;c.x=m===cm||!K[x.k].cur?x:c.x;if(m===cm)c.cur=1;c.t+=(QT[m]&&QT[m][x.k])||0})});
   var A=[];Object.keys(K).forEach(function(k){var c=K[k],x=c.x,d=DBM[x.vk]||{},mien=d.mien||x.mien||"",vung=d.vung||x.v||"";if((fm&&mien!==fm)||(fv&&vung!==fv))return;
     var o=nppOf(x.mp,x.np,x.tinh,x.mien||mien,x.v||vung),ds=Math.round(c.d),rate=ckRate("sua","",c.d),a=ckAmt("sua","",c.d);
-    A.push(["SHOP SỮA","Quý III."+cm.slice(0,4)+" (T10-12)",String(o.mien).toUpperCase(),String(o.vung).toUpperCase(),tinhName(o.tinh),x.mp,o.np,o.tt,k,x.kn,12e6,c.n,Math.round(c.t*100)/100,ds,rate>0?"ĐẠT":"-",rate>0?Math.round(rate*100)+"%":"-",a])});
-  return A.sort(bonusCmp)}
-var BSU_H=["SHOP SỈ/SHOP SỮA","MONTH","Vùng","Khu vực","Tên tỉnh","Mã NPP","Tên NPP","Tình trạng NPP","Mã khách hàng","Tên khách hàng","Doanh số tối thiểu quý","Số tháng đã tham gia","Sản lượng thực tế (thùng)","Doanh số thực tế quý","Kết quả","Mức chiết khấu","Tiền thưởng"];
-function openBonusSua(){var A=bonusSuaRows(),dat=A.filter(function(r){return r[14]==="ĐẠT"}).length,tot=A.reduce(function(t,r){return t+r[16]},0),Q=quarterMonths(),got=Q.filter(function(m){return m===curMonth()||SQ[m]}).length,noT=A.filter(function(r){return !r[4]}).length,noQ=Object.keys(QT).length;
-  showBonus("Chi tiết tiền thưởng Shop sữa tích lũy · Quý III."+Q[0].slice(0,4),A.length+" khách hàng (BC 5.8), "+dat+" đạt, tổng tiền thưởng "+fmt(tot)+"đ. Cộng doanh số và sản lượng 3 tháng 10-11-12; đạt khi doanh số quý từ 12 triệu: 3% (từ 12 triệu), 4% (từ 25 triệu), 5% (từ 50 triệu)."+(got<3?" Mới có dữ liệu "+got+"/3 tháng của quý (tháng chưa lưu thì chưa được cộng).":"")+(noQ?"":" Chưa có kết quả CTTB đã lưu nên Sản lượng thực tế = 0.")+(noT?" "+noT+" dòng chưa có Tên tỉnh.":""),BSU_H,A,[10,11,12,13,16],14,"chi-tiet-tien-thuong-shop-sua-tich-luy-quy3-"+Q[0].slice(0,4))}
+    A.push(["SHOP SỮA","Quý III."+cm.slice(0,4)+" (T10-12)",String(o.mien).toUpperCase(),String(o.vung).toUpperCase(),tinhName(o.tinh),x.mp,o.np+(o.tt?" ("+o.tt+")":""),k,x.kn,c.n,Math.round(c.t*100)/100,ds,rate>0?"ĐẠT":"-",a])});
+  return A.sort(function(a,b){return bonusCmp(a,b,7)})}
+var BSU_H=["SHOP SỈ/SHOP SỮA","MONTH","Vùng","Khu vực","Tên tỉnh","Mã NPP","Tên NPP (tình trạng)","Mã khách hàng","Tên khách hàng","Số tháng đã tham gia","Sản lượng thực tế (thùng)","Doanh số thực tế quý","Kết quả","Tiền thưởng"];
+function openBonusSua(){var A=bonusSuaRows(),dat=A.filter(function(r){return r[12]==="ĐẠT"}).length,tot=A.reduce(function(t,r){return t+r[13]},0),Q=quarterMonths(),got=Q.filter(function(m){return m===curMonth()||SQ[m]}).length,noT=A.filter(function(r){return !r[4]}).length,noQ=Object.keys(QT).length;
+  showBonus("Chi tiết tiền thưởng Shop sữa tích lũy · Quý III."+Q[0].slice(0,4),A.length+" khách hàng (BC 5.8), "+dat+" đạt, tổng tiền thưởng "+fmt(tot)+"đ. Cộng doanh số và sản lượng 3 tháng 10-11-12; đạt khi doanh số quý từ 12 triệu: 3% (từ 12 triệu), 4% (từ 25 triệu), 5% (từ 50 triệu)."+(got<3?" Mới có dữ liệu "+got+"/3 tháng của quý (tháng chưa lưu thì chưa được cộng).":"")+(noQ?"":" Chưa có kết quả CTTB đã lưu nên Sản lượng thực tế = 0.")+(noT?" "+noT+" dòng chưa có Tên tỉnh.":""),BSU_H,A,[9,10,11,13],12,"chi-tiet-tien-thuong-shop-sua-tich-luy-quy3-"+Q[0].slice(0,4))}
 $("#bnsua").onclick=function(){loadQuarterTh().then(openBonusSua)};
 $("#fm").onchange=function(){fillV();render()};$("#fv").onchange=render;$("#fq").oninput=render;
 function segOn(id,v){Array.prototype.forEach.call($(id).children,function(b){b.className=b.dataset.v===v?"on":""})}
