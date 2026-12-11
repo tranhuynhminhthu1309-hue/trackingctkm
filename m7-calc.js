@@ -100,7 +100,7 @@
    *  Cột cũ "STC", "ADCA" (file/ dữ liệu đã lưu trước đây) vẫn được cộng. Không có số từng loại thì dùng cột Thùng bán/buổi. */
   var MILK = [["hts", "HTS"], ["stcCam", "STC cam"], ["stcBerry", "STC Berry"], ["opao", "Opao"], ["yogurt", "Yogurt"], ["adcaYo", "ADCA Yougurt"], ["adcaDau", "ADCA Dâu"]];
   var LEGACY = [["stc", "STC"], ["adca", "ADCA"]], ALLM = MILK.concat(LEGACY);
-  function pgThung(r) { var any = ALLM.some(function (m) { return Number(r[m[0]]) > 0; }); return any ? r4(ALLM.reduce(function (s, m) { return s + (Number(r[m[0]]) || 0); }, 0)) : (Number(r.thung) || 0); }
+  function pgThung(r) { var any = ALLM.some(function (m) { return Number(r[m[0]]) > 0; }); return any ? Math.round(ALLM.reduce(function (s, m) { return s + (Number(r[m[0]]) || 0); }, 0)) : Math.round(Number(r.thung) || 0); }
   /** Ngày về dạng yyyy-mm-dd: nhận Date, số serial Excel (46331), dd/mm/yyyy, yyyy-mm-dd; không nhận ra thì giữ nguyên. */
   function dateIso(v) {
     if (v instanceof Date) return v.getFullYear() + "-" + ("0" + (v.getMonth() + 1)).slice(-2) + "-" + ("0" + v.getDate()).slice(-2);
@@ -155,7 +155,7 @@
   }
   function areaHit(text, areas) { var t = " " + norm(text) + " "; return (areas || []).some(function (a) { var n = norm(a); return n && t.indexOf(" " + n + " ") >= 0; }); }
   /** Lương PG = chi phí vật dụng (vatDung × số điểm bán khác nhau PG làm trong tháng) + lương buổi (số buổi × base | high ở khu vực mức cao)
-   *  + thưởng KPI: mỗi buổi đạt từ kpiMin thùng/buổi thì thưởng kpiRate × TOÀN BỘ số thùng của buổi đó (dưới ngưỡng thì không thưởng). */
+   *  + thưởng KPI (tổng thùng các loại sữa được LÀM TRÒN số nguyên trước khi so ngưỡng và nhân): mỗi buổi đạt từ kpiMin thùng/buổi thì thưởng kpiRate × TOÀN BỘ số thùng của buổi đó (dưới ngưỡng thì không thưởng). */
   function calcPg(cfg, rows) {
     cfg = cfg || {}; var warnings = [], by = {}, order = [], noArea = 0, noDiem = 0, vd = Number(cfg.vatDung) || 0, kmin = Number(cfg.kpiMin) || 0, krate = Number(cfg.kpiRate) || 0;
     (rows || []).forEach(function (r) {
