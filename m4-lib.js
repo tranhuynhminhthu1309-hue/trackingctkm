@@ -70,7 +70,7 @@
     if (m) { var y = +m[3], a = +m[1], b = m[2] ? +m[2] : a; return { from: y + "-" + pad(a) + "-01", to: y + "-" + pad(b) + "-" + pad(lastDay(y, b)) }; }
     var y2 = +month.slice(0, 4), mm = +month.slice(5, 7); return { from: month + "-01", to: month + "-" + pad(lastDay(y2, mm)) };
   }
-  var KIND_BY_GROUP = [[/^BASIC\b/, "basic"], [/^CAN DATE\b/, "clear_date"]];
+  var KIND_BY_GROUP = [[/^BASI[CZ]\b/, "basic"], [/^CAN DATE\b/, "clear_date"]];
   /** Đề xuất bảng cơ chế KM từ file CTKM tháng: Basic / Cận date bật sẵn, mua-X-tặng-Y của ngành khác nhập ở trạng thái TẮT. */
   function proposeMechanics(items, month) {
     var rows = [], skipped = [], errors = [];
