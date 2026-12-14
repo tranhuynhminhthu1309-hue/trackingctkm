@@ -25,7 +25,7 @@ button{cursor:pointer}button.p{background:var(--acc);border-color:var(--acc);col
 .k{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px}.k h3{margin:0 0 4px;font-size:12.5px;color:var(--mute);font-weight:500}
 .k .big{font-size:22px;font-weight:700;line-height:1.2}.k .row{display:flex;justify-content:space-between;color:var(--mute);font-size:12.5px;margin-top:2px}.k .row b{color:var(--ink)}
 .meter{height:5px;background:var(--line);border-radius:4px;margin:6px 0;overflow:hidden}.meter i{display:block;height:100%}
-.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.tw{overflow-x:auto}.tw.cap{overflow-y:auto}.tw.cap thead th{position:sticky;top:0;z-index:2;background:var(--card);box-shadow:0 1px 0 var(--line)}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th{font-weight:500;color:var(--mute);font-size:12.5px}
 th:first-child,td:first-child{text-align:left;white-space:normal}.m{color:var(--mute);font-size:11px;margin-left:6px;font-weight:400}
 .pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11.5px;font-weight:500}
@@ -114,14 +114,14 @@ body.m3on #intro,body.m3on #sync,body.m3on #upc,body.m3on #warns,body.m3on #out{
 <div class="kpis" id="m3kpi"></div>
 <div id="m3tabs4"></div>
 <section class="card" id="m3ov"><h2>Tổng quan theo vùng / NPP</h2>
-<div class="bar"><div class="seg" id="m3ovm"><button data-v="v" class="on">Xem theo vùng</button><button data-v="n">Xem theo NPP</button></div><span class="sub" style="margin:0">Bấm vào tên vùng/NPP hoặc con số để lọc và xem chi tiết khách hàng bên dưới.</span></div>
+<div class="bar"><div class="seg" id="m3ovm"><button data-v="v" class="on">Xem theo vùng</button><button data-v="n">Xem theo NPP</button></div><button id="m3bnq" hidden>💰 Chi tiết tiền thưởng</button><span class="sub" style="margin:0">Bấm vào tên vùng/NPP hoặc con số để lọc và xem chi tiết khách hàng bên dưới.</span></div>
 <div class="tw"><table class="m3t" id="m3ovt"></table></div></section>
 <section class="card"><h2>Chi tiết khách hàng</h2>
 <div class="bar"><div class="seg" id="m3pt"><button data-v="sua" class="on">Trưng bày Sữa</button><button data-v="fz">Frozen thường</button><button data-v="ww">Tủ đông Want Want</button><button data-v="shop">Shop Sữa</button></div></div>
 <div class="bar fb"><select id="m3dv" aria-label="Lọc vùng trong chi tiết"></select><select id="m3dn" aria-label="Lọc NPP trong chi tiết"></select></div>
 <div class="bar"><input id="m3q" type="search" placeholder="Tìm Customer Code hoặc tên khách hàng" aria-label="Tìm khách hàng"><div class="seg" id="m3kq"><button data-v="" class="on">Tất cả</button><button data-v="1">Đạt</button><button data-v="0">Không đạt</button></div><span class="sp"></span><span class="sub" id="m3cnt" style="margin:0"></span></div>
 <div class="tw"><table class="m3t" id="m3tb"></table></div>
-<p class="sub" style="margin:10px 0 0">Bấm vào tiêu đề cột Doanh số thực tế để sắp xếp. Bảng hiển thị tối đa 500 dòng đầu, dùng nút xuất Excel để lấy đủ danh sách.</p>
+<p class="sub" style="margin:10px 0 0">Bấm vào tiêu đề cột Doanh số thực tế để sắp xếp. Bảng chỉ hiện 20 khách, lăn chuột trong khung để xem thêm (tối đa 500 dòng đầu); dùng nút xuất Excel để lấy đủ danh sách.</p>
 </section>
 <section class="card" id="m3bs" hidden><h2>Chi tiết tiền thưởng Shop Sữa</h2><p class="sub" id="m3bsum" style="margin:0 0 10px"></p>
 <div class="bar"><button class="p" id="m3bsx">⬇ Xuất Excel chi tiết tiền thưởng Shop Sữa</button><span class="sp"></span><span class="sub" id="m3bsc" style="margin:0"></span></div>
@@ -384,7 +384,7 @@ function openDetail(r){var cl=r.loai==="CTTL",sub;DETPRE="";DETN="";
   $("#dsum").textContent=sub+(DETA.length>400?" Chỉ hiện 400 dòng đầu, dùng Xuất Excel để xem đủ.":"");
   $("#dbody").innerHTML=DETPRE+'<table><thead><tr>'+DETH.map(function(x){return '<th>'+x+'</th>'}).join("")+'</tr></thead><tbody>'+DETA.slice(0,400).map(function(row){return '<tr>'+row.map(function(x){return '<td>'+(x==="Đạt"?'<span class="pill s0">Đạt</span>':x==="Không đạt"?'<span class="pill s2">Không đạt</span>':E(x))+'</td>'}).join("")+'</tr>'}).join("")+'</tbody></table>';
   $("#dlg").showModal()}
-$("#dc").onclick=function(){$("#dlg").close()};$("#dx").onclick=function(){xl([DETH].concat(DETA),DETN||"chi-tiet-so-suat")};
+window.M3BONUS=showBonus;$("#dc").onclick=function(){$("#dlg").close()};$("#dx").onclick=function(){xl([DETH].concat(DETA),DETN||"chi-tiet-so-suat")};
 /* ---------- Chi tiết tiền thưởng Shop sỉ / Shop sữa tích lũy (mẫu báo cáo thưởng, xuất Excel) ---------- */
 var DETN="";
 function monthLbl(m){m=m||curMonth();return/^\d{4}-\d{2}$/.test(m)?m.slice(0,4)+"M"+m.slice(5):String(m||"")}
@@ -751,11 +751,13 @@ function bsRows(){var thr=(MODEL.cfg&&MODEL.cfg.thr&&MODEL.cfg.thr.shop)||CC().t
     return["SHOP SỮA",mo,String(o.mien).toUpperCase(),String(o.vung).toUpperCase(),tinhName(o.tinh),r.mp,o.np,o.tt,r.kh,r.kn,thr,r.tdRaw||(r.td&&r.tdOk?"Dat":"-"),r.ds,Math.round(r.dss||0),r.kq?"ĐẠT":"-",r.kq?r.qua:0]})
   .sort(bonusCmp)}
 var BS_NUM=function(i){return i===10||i===12||i===13||i===15};
-function renderBonus(){var on=!$("#m3fp").value||$("#m3fp").value==="shop";$("#m3bs").hidden=!(on&&MODEL.has.shop!==false);if($("#m3bs").hidden)return;
+function cap20(sel){var t=$(sel),w=t&&t.parentNode;if(!w)return;w.classList.add("cap");w.style.maxHeight="";var r=t.tBodies[0]&&t.tBodies[0].rows;if(r&&r.length>20){var h=r[20].offsetTop;w.style.maxHeight=Math.max(200,h+2)+"px"}} /* chỉ hiện 20 khách, còn lại lăn chuột trong khung */
+function renderBonus(){var on=!$("#m3fp").value||$("#m3fp").value==="shop";$("#m3bs").hidden=!(on&&MODEL.has.shop!==false);$("#m3bnq").hidden=$("#m3bs").hidden;if($("#m3bs").hidden)return;
   var A=bsRows(),dat=A.filter(function(r){return r[14]==="ĐẠT"}).length,tot=A.reduce(function(t,r){return t+r[15]},0),noT=A.filter(function(r){return !r[4]}).length;
   $("#m3bsum").textContent=A.length+" khách hàng đăng ký Shop Sữa, "+dat+" đạt, tổng tiền thưởng "+fmt(tot)+" đ ("+fmt(CC().rw.shop)+" đ/khách hàng đạt)."+(noT?" "+noT+" dòng chưa có Tên tỉnh (file BC 7.2 / BC 5.4 / doanh số cần có cột Tỉnh; kỳ đã lưu trước đây cần tính lại và Lưu).":"");
   $("#m3bsc").textContent=fmt(A.length)+" khách hàng";
-  $("#m3bst").innerHTML='<thead><tr>'+BS_H.map(function(x,i){return'<th class="'+(BS_NUM(i)?"n":"")+'">'+E(x)+'</th>'}).join("")+'</tr></thead><tbody>'+(A.length?A.slice(0,500).map(function(r){return'<tr>'+r.map(function(x,i){return'<td class="'+(BS_NUM(i)?"n":"")+'">'+(i===14?'<span class="pill '+(x==="ĐẠT"?"s0":"s2")+'">'+E(x)+'</span>':BS_NUM(i)?fmt(x):E(x))+'</td>'}).join("")+'</tr>'}).join(""):'<tr><td colspan="16">Không có dữ liệu.</td></tr>')+'</tbody>'}
+  $("#m3bst").innerHTML='<thead><tr>'+BS_H.map(function(x,i){return'<th class="'+(BS_NUM(i)?"n":"")+'">'+E(x)+'</th>'}).join("")+'</tr></thead><tbody>'+(A.length?A.slice(0,500).map(function(r){return'<tr>'+r.map(function(x,i){return'<td class="'+(BS_NUM(i)?"n":"")+'">'+(i===14?'<span class="pill '+(x==="ĐẠT"?"s0":"s2")+'">'+E(x)+'</span>':BS_NUM(i)?fmt(x):E(x))+'</td>'}).join("")+'</tr>'}).join(""):'<tr><td colspan="16">Không có dữ liệu.</td></tr>')+'</tbody>';cap20("#m3bst")}
+$("#m3bnq").onclick=function(){if(!MODEL||!window.M3BONUS)return;var A=bsRows(),dat=A.filter(function(r){return r[14]==="ĐẠT"}).length,tot=A.reduce(function(t,r){return t+r[15]},0);window.M3BONUS("Chi tiết tiền thưởng Shop Sữa · "+monthLbl(MODEL.month||PER),A.length+" khách hàng đăng ký Shop Sữa, "+dat+" đạt, tổng tiền thưởng "+fmt(tot)+" đ ("+fmt(CC().rw.shop)+" đ/khách hàng đạt).",BS_H,A,[10,12,13,15],14,"chi-tiet-tien-thuong-shop-sua-"+monthLbl(MODEL.month||PER))};
 window.addEventListener("npp-loaded",function(){if(MODEL)renderBonus()});
 $("#m3bsx").onclick=function(){if(!MODEL)return;xlm([["Tien thuong Shop Sua",[BS_H].concat(bsRows())]],"chi-tiet-tien-thuong-shop-sua-"+monthLbl(MODEL.month||PER))};
 var H0=["Miền","Vùng","NPP","Customer Code","Tên khách hàng","Trạng thái đăng ký","Kết quả Trade","Doanh số thực tế","Điều kiện doanh số","Kết quả cuối cùng","Lý do không đạt","Mức thưởng","Số lượng quà thưởng"],H1=["Phân loại chương trình","Trạng thái trùng danh sách","Chương trình được ưu tiên xét","Số thùng thưởng"];
@@ -789,7 +791,7 @@ $("#m3ovt").onclick=function(e){var a=e.target.closest("a.m3go");if(!a)return;e.
 function renderDet(){var p=TAB,a=detRows(p),h=heads(p),nIdx=[7,12,15];
   $("#m3cnt").textContent=fmt(a.length)+" khách hàng";
   $("#m3tb").innerHTML='<thead><tr>'+h.map(function(x,i){return'<th class="'+(nIdx.indexOf(i)>=0?"n":"")+(i===7?" so":"")+'" '+(i===7?'data-so="1" title="Bấm để sắp xếp"':"")+'>'+x+(i===7?(SORT===1?" ▼":SORT===-1?" ▲":""):"")+'</th>'}).join("")+'</tr></thead><tbody>'+
-   (a.length?a.slice(0,500).map(function(r){var v=arr(r);return'<tr>'+v.map(function(x,i){var c=nIdx.indexOf(i)>=0;var s=i===9?'<span class="pill '+(r.kq?"s0":"s2")+'">'+E(x)+'</span>':i===7?fx(x):c?(r.p==="shop"&&i===12?fmt(x):fx(x)):E(x);return'<td class="'+(c?"n":"")+'">'+s+'</td>'}).join("")+'</tr>'}).join(""):'<tr><td colspan="'+h.length+'" class="empty">Không có khách hàng nào khớp bộ lọc.</td></tr>')+'</tbody>'}
+   (a.length?a.slice(0,500).map(function(r){var v=arr(r);return'<tr>'+v.map(function(x,i){var c=nIdx.indexOf(i)>=0;var s=i===9?'<span class="pill '+(r.kq?"s0":"s2")+'">'+E(x)+'</span>':i===7?fx(x):c?(r.p==="shop"&&i===12?fmt(x):fx(x)):E(x);return'<td class="'+(c?"n":"")+'">'+s+'</td>'}).join("")+'</tr>'}).join(""):'<tr><td colspan="'+h.length+'" class="empty">Không có khách hàng nào khớp bộ lọc.</td></tr>')+'</tbody>';cap20("#m3tb")}
 $("#m3tb").onclick=function(e){if(e.target.closest("[data-so]")){SORT=SORT===1?-1:1;renderDet()}};
 $("#m3pt").onclick=function(e){var b=e.target.closest("button");if(b){TAB=b.dataset.v;SORT=0;seg("#m3pt",TAB);renderDet()}};
 $("#m3kq").onclick=function(e){var b=e.target.closest("button");if(b){KQ=b.dataset.v;seg("#m3kq",KQ);renderDet()}};
@@ -916,7 +918,7 @@ $("#mnav").onclick=function(e){var b=e.target.closest("button");if(b)showM3(b.da
 afterLoad();
 })();
 </script>
-<script src="m4-lib.js?v=20261214a"></script>
-<script src="m4-calc.js?v=20261214a"></script><script src="m4.js?v=20261214a"></script><script src="m4km.js?v=20261214a"></script><script src="m6-calc.js?v=20261214a"></script><script src="m6-budget.js?v=20261214a"></script>
-<script src="m7-calc.js?v=20261214a"></script>
-<script src="m7.js?v=20261214a"></script><script src="m8-npp.js?v=20261214a"></script><script src="m5-nav.js?v=20261214a"></script><script src="m5-share.js?v=20261214a"></script></main></body></html>
+<script src="m4-lib.js?v=20261214b"></script>
+<script src="m4-calc.js?v=20261214b"></script><script src="m4.js?v=20261214b"></script><script src="m4km.js?v=20261214b"></script><script src="m6-calc.js?v=20261214b"></script><script src="m6-budget.js?v=20261214b"></script>
+<script src="m7-calc.js?v=20261214b"></script>
+<script src="m7.js?v=20261214b"></script><script src="m8-npp.js?v=20261214b"></script><script src="m5-nav.js?v=20261214b"></script><script src="m5-share.js?v=20261214b"></script></main></body></html>
