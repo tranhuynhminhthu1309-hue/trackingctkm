@@ -47,7 +47,7 @@
       var kd = KIND[norm(x[c.kind])]; if (!kd) { other++; continue; }
       var q = num(x[c.qty]); if (isNaN(q)) { badQty++; continue; }
       var dt = isoDate(x[c.date]); if (!dt) badDate++;
-      var codes = str(x[c.codes]).split(",").map(str).filter(Boolean);
+      var codes = str(x[c.codes]).split(/[,;]/).map(str).filter(Boolean);
       var am = c.amt >= 0 ? num(x[c.amt]) : 0;
       lines.push({ line: r + 1, no: str(x[c.no]), amt: isNaN(am) ? 0 : am, grp: c.grp >= 0 ? str(x[c.grp]) : "", ngh: c.ngh >= 0 ? str(x[c.ngh]) : "", orig: c.orig >= 0 ? str(x[c.orig]) : "", sku: str(x[c.sku]), name: c.name >= 0 ? str(x[c.name]) : "", ctn: (kd === "km" || kd === "kmret") && c.ctn >= 0 ? str(x[c.ctn]) : "", kind: kd, qty: q, codes: codes, date: dt,
         npp: str(x[c.npp]), nppName: c.nppName >= 0 ? str(x[c.nppName]) : "", vung: str(x[c.vung]), kh: c.kh >= 0 ? str(x[c.kh]) : "", khName: c.khName >= 0 ? str(x[c.khName]) : "" });

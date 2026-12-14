@@ -182,7 +182,7 @@ function parse51(rows,errs){
     if(N(r[c.np]).indexOf("TEST")>=0){skip++;return}
     var oid=r[c.o];if(c.og>=0&&r[c.og]&&r[c.og]!==oid&&ids[r[c.og]])oid=r[c.og]; /* đơn trả hàng (IR...) tính vào đơn bán gốc (SO...): doanh số và tiền CK được trừ lại */
     var o=O[oid]||(O[oid]={v:r[c.v],mp:String(r[c.mp]),np:r[c.np],ng:c.ng>=0?r[c.ng]:"",stc:0,stcd:0,k:0,kq:0,yq:0,jq:0,jd:0,oa:0,op:0,ad:0,yo:0,codes:{},nm:{},ck:{}});
-    if(c.km>=0)String(r[c.km]).split(",").forEach(function(x){x=x.trim();if(x)o.codes[x]=1});
+    if(c.km>=0)String(r[c.km]).split(/[,;]/).forEach(function(x){x=x.trim();if(x)o.codes[x]=1});
     if(c.tn>=0)String(r[c.tn]).split(",").forEach(function(fr){var m=fr.match(/^\s*(\d{2}[A-Z0-9]+_[A-Z0-9]+)-(.+)$/);if(m&&!o.nm[m[1]])o.nm[m[1]]=m[2].trim()});
     if(c.ck>=0&&c.km>=0&&N(r[c.l]).indexOf("KHUYEN MAI")===0){var ck=num(r[c.ck]),kc=String(r[c.km]).trim();if(ck!==0&&kc)o.ck[kc]=(o.ck[kc]||0)+ck;return} // dòng chiết khấu theo mã CTKM
     if(N(r[c.l])!=="HANG BAN"&&N(r[c.l])!=="KH TRA HANG BAN")return; // KH Trả Hàng Bán có doanh số âm: trừ vào đơn gốc
@@ -916,7 +916,7 @@ $("#mnav").onclick=function(e){var b=e.target.closest("button");if(b)showM3(b.da
 afterLoad();
 })();
 </script>
-<script src="m4-lib.js?v=20261212a"></script>
-<script src="m4-calc.js?v=20261212a"></script><script src="m4.js?v=20261212a"></script><script src="m4km.js?v=20261212a"></script><script src="m6-calc.js?v=20261212a"></script><script src="m6-budget.js?v=20261212a"></script>
-<script src="m7-calc.js?v=20261212a"></script>
-<script src="m7.js?v=20261212a"></script><script src="m8-npp.js?v=20261212a"></script><script src="m5-nav.js?v=20261212a"></script><script src="m5-share.js?v=20261212a"></script></main></body></html>
+<script src="m4-lib.js?v=20261214a"></script>
+<script src="m4-calc.js?v=20261214a"></script><script src="m4.js?v=20261214a"></script><script src="m4km.js?v=20261214a"></script><script src="m6-calc.js?v=20261214a"></script><script src="m6-budget.js?v=20261214a"></script>
+<script src="m7-calc.js?v=20261214a"></script>
+<script src="m7.js?v=20261214a"></script><script src="m8-npp.js?v=20261214a"></script><script src="m5-nav.js?v=20261214a"></script><script src="m5-share.js?v=20261214a"></script></main></body></html>
