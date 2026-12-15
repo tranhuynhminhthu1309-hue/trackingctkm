@@ -203,9 +203,9 @@
   var DEFAULT_SB = { gioMin: 2, dsMin: 0, groups: [{ ten: "HTS", tuKhoa: "HTS" }, { ten: "Opao", tuKhoa: "OPAO" }, { ten: "Yogurt", tuKhoa: "YOGURT" }, { ten: "STC", tuKhoa: "STC; SUA TRAI CAY" }, { ten: "ADCA", tuKhoa: "ADCA" }, { ten: "Kem", tuKhoa: "KEM; FROZEN" }], dd: [], tt: [] };
   function ckDate(v, month) {
     if (v instanceof Date || (typeof v === "number" && v > 30000 && v < 80000)) return dateIso(v);
-    var s = str(v), m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);
+    var s = str(v), m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4}|\d{2})(?!\d)/);
     if (!m) return dateIso(v);
-    var a = +m[1], b = +m[2], y = m[3], d, mo;
+    var a = +m[1], b = +m[2], y = m[3].length === 2 ? "20" + m[3] : m[3], d, mo;
     if (a > 12) { d = a; mo = b; } else if (b > 12) { mo = a; d = b; }
     else if (month && y + "-" + ("0" + a).slice(-2) === month && y + "-" + ("0" + b).slice(-2) !== month) { mo = a; d = b; }
     else if (month && y + "-" + ("0" + b).slice(-2) === month) { d = a; mo = b; }
@@ -222,7 +222,38 @@
   function hhmm(sec) { var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60); return ("0" + h).slice(-2) + ":" + ("0" + m).slice(-2); }
   function isKhCode(s) { return !!s && !/\s/.test(s) && /\d{3,}/.test(s); }
   /** File Check-in (form Google): mỗi dòng 1 ảnh; gộp theo (điểm bán, ngày chụp): giờ vào = ảnh sớm nhất, giờ ra = ảnh muộn nhất. */
+  function wsp(x) { return norm(x).replace(/\s+/g, " ").trim(); }
+  function durHours(v) {
+    if (typeof v === "number") return v > 0 && v < 1 ? v * 24 : v;
+    var s = str(v).toLowerCase(), m = s.match(/(\d+)\s*(?:giờ|gio|h|:)\s*(\d+)?/);
+    return m ? (+m[1]) + (+m[2] || 0) / 60 : NaN;
+  }
+  /** Bảng tổng hợp buổi Sampling (sheet "Thực hiện"/"Check-in" của file quyết toán): mỗi dòng 1 buổi, có sẵn Check in / Check out / Giờ. */
+  function parseCheckinSummary(aoa, month) {
+    var hi = headerRow(aoa, function (h) { h = h.map(function (x) { return x.replace(/\s+/g, " ").trim(); }); return (col(h, ["NGAY CHUP"]) >= 0 || col(h, ["NGAY THUC HIEN"]) >= 0) && (col(h, ["CHECK IN", "GIO CHECK IN"], true) >= 0) && col(h, ["MA DIEM BAN"]) >= 0; });
+    if (hi < 0) return null;
+    var h = aoa[hi].map(wsp), c = { ngay: col(h, ["NGAY CHUP"]) >= 0 ? col(h, ["NGAY CHUP"]) : col(h, ["NGAY THUC HIEN"]), dk: col(h, ["NGAY DANG KY"]), vao: col(h, ["CHECK IN", "GIO CHECK IN"], true), ra: col(h, ["CHECK OUT", "GIO CHECK OUT"], true), gio: -1, diem: col(h, ["MA DIEM BAN"]), ten: col(h, ["TEN DIEM BAN"]), ct: col(h, ["CHUONG TRINH SAMPLING"]), mien: col(h, ["MIEN"], true), vung: col(h, ["VUNG"], true), npp: col(h, ["MA NPP"]), nppTen: col(h, ["TEN NPP"]), pss: col(h, ["TEN PSS", "PSS QUAN LY"]) };
+    for (var j = 0; j < h.length; j++) if (h[j] === "GIO CHUP" || h[j] === "THOI GIAN (GIO)" || h[j] === "THOI GIAN") { c.gio = j; break; }
+    var errors = [], agg = {}, order = [], ignored = 0;
+    for (var i = hi + 1; i < aoa.length; i++) {
+      var r = aoa[i] || [], diem = str(r[c.diem]), ten = c.ten >= 0 ? str(r[c.ten]) : "";
+      if ((!diem && !ten) || /^x$/i.test(diem)) continue;
+      var rawD = str(r[c.ngay]) ? r[c.ngay] : (c.dk >= 0 ? r[c.dk] : ""), ng = ckDate(rawD, month);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(ng)) { if (/tổng|total/i.test(diem + ten)) continue; errors.push({ line: i + 1, msg: "Ngày không hợp lệ (" + str(rawD) + ")." }); continue; }
+      if (month && ng.slice(0, 7) !== month) { ignored++; continue; }
+      var a = c.vao >= 0 ? ckTime(r[c.vao]) : NaN, b = c.ra >= 0 ? ckTime(r[c.ra]) : NaN, ci = !isNaN(a) && !isNaN(b) ? 1 : 0, g = c.gio >= 0 ? durHours(r[c.gio]) : NaN;
+      if (isNaN(g)) g = ci ? Math.max(0, (b - a) / 3600) : 0; if (!ci) g = 0;
+      var prog = c.ct >= 0 ? norm(r[c.ct]) : "", k = ng + "|" + norm(diem || ten);
+      var o = agg[k]; if (o && o.ci >= ci && o.gio >= g) continue;
+      if (!o) order.push(k);
+      agg[k] = { ngay: ng, loai: prog ? (prog.indexOf("TAP TRUNG") >= 0 ? "tt" : "dd") : (isKhCode(diem) ? "dd" : "tt"), diem: diem, diemTen: ten, mien: c.mien >= 0 ? str(r[c.mien]) : "", vung: c.vung >= 0 ? str(r[c.vung]) : "", npp: c.npp >= 0 ? str(r[c.npp]) : "", nppTen: c.nppTen >= 0 ? str(r[c.nppTen]) : "", pss: c.pss >= 0 ? str(r[c.pss]) : "", vao: ci ? hhmm(a) : "", ra: ci ? hhmm(b) : "", gio: r2(g), ci: ci, k22: 0, ds: 0, g: {} };
+    }
+    var rows = order.map(function (k) { return agg[k]; });
+    if (!rows.length && !errors.length) errors.push({ line: 0, msg: "Không có buổi nào thuộc tháng " + month + "." });
+    return { rows: rows, errors: errors, ignored: ignored };
+  }
   function parseCheckinAoa(aoa, month) {
+    var sm = parseCheckinSummary(aoa, month); if (sm) return sm;
     var hi = headerRow(aoa, function (h) { return col(h, ["NGAY CHUP"]) >= 0 && col(h, ["GIO CHUP"]) >= 0; });
     if (hi < 0) return { rows: [], errors: [{ line: 0, msg: "Không tìm thấy cột Ngày chụp / Giờ chụp (file Check-in)." }], ignored: 0 };
     var raw = aoa[hi], h = raw.map(norm);
@@ -233,6 +264,7 @@
     for (var i = hi + 1; i < aoa.length; i++) {
       var r = aoa[i] || [], diem = c.diem >= 0 ? str(r[c.diem]) : "", ten = c.ten >= 0 ? str(r[c.ten]) : "";
       if (!diem && !ten) continue;
+      if (!str(r[c.ngay]) && !str(r[c.gio])) continue;
       var ng = ckDate(r[c.ngay], month); if (!/^\d{4}-\d{2}-\d{2}$/.test(ng)) { errors.push({ line: i + 1, msg: "Ngày chụp không hợp lệ (" + str(r[c.ngay]) + ")." }); continue; }
       if (month && ng.slice(0, 7) !== month) { ignored++; continue; }
       var t = ckTime(r[c.gio]); if (isNaN(t)) { errors.push({ line: i + 1, msg: "Giờ chụp không hợp lệ (" + str(r[c.gio]) + ")." }); continue; }
@@ -297,6 +329,6 @@
     tot.ds = r2(tot.ds); tot.hm = r2(tot.hm);
     return { rows: out, total: tot, bySku: Object.keys(bySku).map(function (k) { var s = bySku[k]; s.value = r2(s.value); return s; }), warnings: warnings };
   }
-  var API = { MILK: MILK, ALLM: ALLM, dateIso: dateIso, dateVn: dateVn, pgThung: pgThung, norm: norm, monthOf: monthOf, parseStaffAoa: parseStaffAoa, parsePgAoa: parsePgAoa, parseSellOutAoa: parseSellOutAoa, calcHm: calcHm, groupHm: groupHm, calcSp: calcSp, calcPg: calcPg, calcVp: calcVp, groupBy: groupBy, DEFAULT_PG: DEFAULT_PG, DEFAULT_SB: DEFAULT_SB, ckDate: ckDate, ckTime: ckTime, parseCheckinAoa: parseCheckinAoa, parseSampling22: parseSampling22, attachSales: attachSales, calcSb: calcSb, DEFAULT_VP: DEFAULT_VP };
+  var API = { MILK: MILK, ALLM: ALLM, dateIso: dateIso, dateVn: dateVn, pgThung: pgThung, norm: norm, monthOf: monthOf, parseStaffAoa: parseStaffAoa, parsePgAoa: parsePgAoa, parseSellOutAoa: parseSellOutAoa, calcHm: calcHm, groupHm: groupHm, calcSp: calcSp, calcPg: calcPg, calcVp: calcVp, groupBy: groupBy, DEFAULT_PG: DEFAULT_PG, DEFAULT_SB: DEFAULT_SB, ckDate: ckDate, ckTime: ckTime, parseCheckinAoa: parseCheckinAoa, parseCheckinSummary: parseCheckinSummary, parseSampling22: parseSampling22, attachSales: attachSales, calcSb: calcSb, DEFAULT_VP: DEFAULT_VP };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.M7CALC = API;
 })(typeof window !== "undefined" ? window : this);

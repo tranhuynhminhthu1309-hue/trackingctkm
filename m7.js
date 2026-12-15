@@ -194,19 +194,28 @@
     return h + resCard("Chương trình Sampling tháng " + S.month, (rows.length ? "" : '<div class="warn">Chưa có danh sách buổi Sampling cho tháng ' + E(S.month) + ". Tải file Check-in và BC 2.2 ở trên.</div>") + warnHtml(res.warnings) + seg + t1 + t2 + t3);
   }
   function sbWanted(rows) { var w = {}; rows.forEach(function (b) { w[C.norm(b.diem) + "|" + b.ngay] = 1; }); return w; }
+  function readSheets(f) {
+    return f.arrayBuffer().then(function (b) { var wb = XLSX.read(b, { type: "array", cellDates: true }); return wb.SheetNames.map(function (n) { return { name: n, aoa: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: "" }) }; }); });
+  }
   function onSbFile(f, which) {
     if (!f) return; S.err = ""; S.flash = ""; S.busy = "Đang đọc file " + f.name + "..."; render();
-    readAoa(f).then(function (aoa) {
+    readSheets(f).then(function (sheets) {
       S.busy = "";
+      var aoa = sheets[0].aoa, hit = null, firstErr = null;
+      for (var q = 0; q < sheets.length && !hit; q++) {
+        if (which === "ci") { var pr = C.parseCheckinAoa(sheets[q].aoa, S.month); if (pr.rows.length) hit = { aoa: sheets[q].aoa, pr: pr }; else if (!firstErr) firstErr = pr; }
+        else { var ps = C.parseSampling22(sheets[q].aoa, S.cfg.sb.groups, sbWanted(S.sbRows || [])); if (ps.errors.length === 0 || Object.keys(ps.sales).length) hit = { aoa: sheets[q].aoa, ps: ps }; else if (!firstErr) firstErr = ps; }
+      }
+      if (hit) aoa = hit.aoa;
       if (which === "ci") {
-        var r = C.parseCheckinAoa(aoa, S.month); if (r.errors.length && !r.rows.length) { S.err = r.errors[0].msg; render(); return; }
+        var r = hit ? hit.pr : firstErr; if (r.errors.length && !r.rows.length) { S.err = r.errors[0].msg + (sheets.length > 1 ? " (đã thử " + sheets.length + " sheet trong file)" : ""); render(); return; }
         var old = {}; (S.sbRows || []).forEach(function (b) { old[C.norm(b.diem || b.diemTen) + "|" + b.ngay] = b; });
         r.rows.forEach(function (b) { var o = old[C.norm(b.diem || b.diemTen) + "|" + b.ngay]; if (o && o.k22) { b.k22 = 1; b.ds = o.ds; b.g = o.g; } });
         S.sbRows = r.rows; S.sbDirty = true;
         S.sbMsg = "Đọc được <b>" + r.rows.length + "</b> buổi (" + r.rows.filter(function (x) { return x.loai === "dd"; }).length + " điểm bán, " + r.rows.filter(function (x) { return x.loai === "tt"; }).length + " tập trung)" + (r.ignored ? "; bỏ " + r.ignored + " ảnh ngoài tháng " + E(S.month) : "") + (r.errors.length ? "; <b style=\"color:var(--r)\">" + r.errors.length + " dòng lỗi</b> (dòng " + r.errors[0].line + ": " + E(r.errors[0].msg) + ")" : "") + ". Tiếp theo tải BC 2.2.";
       } else {
         if (!(S.sbRows || []).length) { S.err = "Tải file Check-in trước (cần danh sách buổi để ghép BC 2.2)."; render(); return; }
-        var s = C.parseSampling22(aoa, S.cfg.sb.groups, sbWanted(S.sbRows)); if (s.errors.length && !Object.keys(s.sales).length) { S.err = s.errors[0].msg; render(); return; }
+        var s = hit ? hit.ps : firstErr; if (s.errors.length && !Object.keys(s.sales).length) { S.err = s.errors[0].msg; render(); return; }
         var n = C.attachSales(S.sbRows, s.sales); S.sbDirty = true;
         S.sbMsg = "BC 2.2: ghép được <b>" + n + " / " + S.sbRows.length + "</b> buổi có hàng bán" + (s.extra ? "; có " + s.extra + " KH kênh Sampling có đơn nhưng không nằm trong file Check-in (không tính)" : "") + (s.errors.length ? "; " + s.errors.length + " dòng lỗi" : "") + ". Buổi không ghép được (Sampling tập trung ở chợ chưa có mã KH, hoặc không có đơn) sẽ không đạt.";
       }
