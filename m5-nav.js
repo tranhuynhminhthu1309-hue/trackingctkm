@@ -11,27 +11,27 @@
 
   /* Cây menu. kind: old = màn hình số suất cũ; m3 = Tính suất CTTB; m4 = module M4; ph = trang tạm (chưa làm); data = quản lý dữ liệu */
   var MENU = [
-    { k: "dash", t: "Tổng quan", kind: "ns" },
+    { k: "dash", t: "Tổng quan", kind: "ns", m9: "dash" },
     { k: "tb", t: "Thông báo", kind: "m4", v: "m4tb" },
     { k: "gia", t: "Bảng giá", kind: "m4", v: "m4gia" },
     { k: "ctkm", t: "CTKM", sub: [
-      { k: "basic", t: "CTKM Basic", kind: "km", km: "basic" },
-      { k: "ontop", t: "CTKM On top", kind: "old", tab: "CTKM" },
-      { k: "candate", t: "CTKM Cận date", kind: "km", km: "clear_date" },
+      { k: "basic", t: "CTKM Basic", kind: "km", km: "basic", m9: "basic" },
+      { k: "ontop", t: "CTKM On top", kind: "old", tab: "CTKM", m9: "ontop" },
+      { k: "candate", t: "CTKM Cận date", kind: "km", km: "clear_date", m9: "candate" },
       { k: "hangmau", t: "Hàng mẫu", kind: "m7", m7: "hm" }] },
-    { k: "si", t: "Shop sỉ", kind: "old", tab: "CTTL", chip: "si" },
+    { k: "si", t: "Shop sỉ", kind: "old", tab: "CTTL", chip: "si", m9: "si" },
     { k: "sua", t: "Shop sữa", sub: [
-      { k: "cttl", t: "CTTL Shop sữa", kind: "old", tab: "CTTL", chip: "sua" },
-      { k: "cttb", t: "CTTB Shop sữa", kind: "m3", prog: "shop" },
+      { k: "cttl", t: "CTTL Shop sữa", kind: "old", tab: "CTTL", chip: "sua", m9: "sua" },
+      { k: "cttb", t: "CTTB Shop sữa", kind: "m3", prog: "shop", m9: "sua" },
       { k: "hmsp", t: "Hàng mẫu Sampling", kind: "m7", m7: "sp" },
       { k: "pg", t: "PG sampling", kind: "m7", m7: "pg" },
       { k: "vpkm", t: "VPKM cho KH", kind: "m7", m7: "vp" }] },
     { k: "cttb", t: "CTTB", sub: [
-      { k: "all", t: "Tất cả", kind: "m3", prog: "" },
-      { k: "fz", t: "Frozen", kind: "m3", prog: "fz" },
-      { k: "ww", t: "Tủ đông Want Want", kind: "m3", prog: "ww" },
-      { k: "sua", t: "Sữa các loại", kind: "m3", prog: "sua" }] },
-    { k: "sampling", t: "Sampling", kind: "m7", m7: "sb" },
+      { k: "all", t: "Tất cả", kind: "m3", prog: "", m9: "tb" },
+      { k: "fz", t: "Frozen", kind: "m3", prog: "fz", m9: "tb" },
+      { k: "ww", t: "Tủ đông Want Want", kind: "m3", prog: "ww", m9: "tb" },
+      { k: "sua", t: "Sữa các loại", kind: "m3", prog: "sua", m9: "tb" }] },
+    { k: "sampling", t: "Sampling", kind: "m7", m7: "sb", m9: "sampling" },
     { k: "data", t: "Quản lý dữ liệu", kind: "data" },
     { k: "cfg", t: "Cấu hình / Mapping", kind: "m4", v: "m4cfg" }
   ];
@@ -97,6 +97,7 @@
     if (window.M4KM) window.M4KM.hide();
     if (window.M6) window.M6.hide();
     if (window.M7) window.M7.hide();
+    if (window.M9) window.M9.hide();
     legacyClick("old"); // luôn về trạng thái sạch trước: ẩn M3/M4, hiện màn cũ
     window.M3LOCK = "";
     if (it.kind === "ns") { document.body.classList.add("m3on"); if (window.M6) window.M6.show(); else phPage("dash"); }
@@ -110,6 +111,7 @@
       body("m5v", it.chip); var t = q('#tabs [data-v="' + it.tab + '"]'); if (t) t.click();
       var c = it.chip ? q('#chips [data-v="' + it.chip + '"]') : null; if (c) c.click();
     }
+    if (window.M9 && it.m9) window.M9.show(it.m9);
     draw();
     if (!quiet) { try { history.replaceState(null, "", "#" + k + (s ? "/" + s : "")); } catch (e) {} }
     window.scrollTo(0, 0);

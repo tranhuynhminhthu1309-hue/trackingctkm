@@ -45,9 +45,9 @@
     var full = !!(T && T.full), suaCk = 0, byS = {};
     if (full) { sua.forEach(function (r) { suaCk += Number(r.ck) || 0; }); byS = sumBy(sua, function (r) { return r.vung; }, ["tt", "ds", "ck"]); }
     return {
-      ck: { state: "ok", actual: rnd(ckAmt), notes: [], drivers: [drv("Chương trình On top", sorted(byP, "ck").map(function (x) { return { key: names[x.key] || x.key, cur: x.ck }; })), drv("Vùng", sorted(sumBy(ck, function (r) { return r.vung; }, ["ck"]), "ck").map(function (x) { return { key: x.key, cur: x.ck }; }))], detail: { head: ["Chương trình On top", "Số đơn", "Doanh số (đ)", "Tiền CK (đ)"], rows: sorted(byP, "ck").map(function (x) { return [names[x.key] || x.key, x.tt, rnd(x.ds), rnd(x.ck)]; }) } },
+      ck: { state: "ok", actual: rnd(ckAmt), ex: { ds: rnd(ck.reduce(function (t, r) { return t + (Number(r.ds) || 0); }, 0)) || null, mixDs: mixList(Object.keys(byP).reduce(function (o, k) { o[names[k] || k] = byP[k].ds || 0; return o; }, {})), mixCost: mixList(Object.keys(byP).reduce(function (o, k) { o[names[k] || k] = byP[k].ck || 0; return o; }, {})), unit: "đ", kh: null }, notes: [], drivers: [drv("Chương trình On top", sorted(byP, "ck").map(function (x) { return { key: names[x.key] || x.key, cur: x.ck }; })), drv("Vùng", sorted(sumBy(ck, function (r) { return r.vung; }, ["ck"]), "ck").map(function (x) { return { key: x.key, cur: x.ck }; }))], detail: { head: ["Chương trình On top", "Số đơn", "Doanh số (đ)", "Tiền CK (đ)"], rows: sorted(byP, "ck").map(function (x) { return [names[x.key] || x.key, x.tt, rnd(x.ds), rnd(x.ck)]; }) } },
       si: { state: "ok", actual: rnd(siAmt), total: rnd(siAmt), byV: byV, vk: si.reduce(function (o, r) { o[r.vung] = r.vk; return o; }, {}), dsRows: rnd(si.reduce(function (t, r) { return t + (Number(r.ds) || 0); }, 0)), notes: [], detail: { head: ["Vùng", "Số KH", "Doanh số thực đạt (đ)", "Tiền CK (đ)"], rows: sorted(byV, "ck").map(function (x) { return [x.key, x.tt, rnd(x.ds), rnd(x.ck)]; }) } },
-      suaCk: { full: full, actual: full ? rnd(suaCk) : null, detail: full ? { head: ["Vùng", "Số KH", "Doanh số tích lũy quý (đ)", "Tiền CK quý (đ)"], rows: sorted(byS, "ck").map(function (x) { return [x.key, x.tt, rnd(x.ds), rnd(x.ck)]; }) } : null }
+      suaCk: { full: full, actual: full ? rnd(suaCk) : null, ds: full ? rnd(sua.reduce(function (t, r) { return t + (Number(r.ds) || 0); }, 0)) : null, kh: full ? sua.length : null, detail: full ? { head: ["Vùng", "Số KH", "Doanh số tích lũy quý (đ)", "Tiền CK quý (đ)"], rows: sorted(byS, "ck").map(function (x) { return [x.key, x.tt, rnd(x.ds), rnd(x.ck)]; }) } : null }
     };
   }
 
@@ -66,7 +66,8 @@
     var drows = Object.keys(perV).map(function (k) { return perV[k]; }).sort(function (a, b) { return b.w - a.w; });
     var tr = drows.map(function (a) { var ck = ckV[nk(a.vung)] || 0; return [a.vung, a.kh, rnd(a.ds), rnd(a.w), a.ds > 0 ? Math.round(a.w / a.ds * 1000) / 10 + "%" : "–", rnd(ck), rnd(ck * ratio)]; });
     tr.push(["Tổng", rows.length, rnd(dsAll), rnd(water), Math.round(ratio * 1000) / 10 + "%", rnd(ckTot), act]);
-    return { state: "ok", actual: act, notes: notes, meta: { ratio: ratio, ckTotal: rnd(ckTot), water: rnd(water), dsAll: rnd(dsAll), kh: rows.length },
+    var siMd = {}, siMc = {}; gs.forEach(function (v, i) { siMd[CN_GROUPS[i]] = v; if (CN_WATER.indexOf(i) >= 0 && dsAll > 0) siMc[CN_GROUPS[i]] = ckTot * v / dsAll; });
+    return { state: "ok", actual: act, ex: { ds: rnd(water) || null, mixDs: mixList(siMd), mixCost: mixList(siMc), unit: "đ", kh: null, note: "CK ngành nước phân bổ theo doanh số từng nhóm nước" }, notes: notes, meta: { ratio: ratio, ckTotal: rnd(ckTot), water: rnd(water), dsAll: rnd(dsAll), kh: rows.length },
       drivers: [drv("Nhóm sản phẩm (doanh số khách Shop sỉ)", gs.map(function (v, i) { return { key: CN_GROUPS[i], cur: v }; }).sort(function (a, b) { return b.cur - a.cur; })), drv("Vùng (CK ngành nước phân bổ theo tỷ lệ chung)", drows.map(function (a) { return { key: a.vung, cur: (ckV[nk(a.vung)] || 0) * ratio }; }).sort(function (a, b) { return b.cur - a.cur; }))],
       detail: { head: ["Vùng", "Số KH", "DS thực đạt (đ)", "DS ngành nước (đ)", "Tỷ lệ nước", "CK Shop sỉ (đ)", "CK ngành nước (đ)"], rows: tr } };
   }
@@ -110,7 +111,7 @@
     var byV = M.groupHm(hm, "vung"), vv = M.groupBy(vp.rows.map(function (r) { return { vung: r.vung, value: r.value }; }), "vung", ["value"]);
     var sbV = M.groupBy(sb.rows.map(function (r) { return { vung: r.vung, hm: r.hm }; }), "vung", ["hm"]);
     return {
-      sb: { has: (d.sb || []).length > 0, total: sb.total.hm, buoi: sb.total.buoi, dat: sb.total.dat, warnings: sb.warnings || [], byVung: sbV.map(function (x) { return { key: x.key || "(không vùng)", cur: x.hm }; }), byLine: sb.bySku.map(function (l) { return { key: ((l.loai === "tt" ? "Tập trung " : "Điểm bán ") + l.sku + " " + (l.name || "")).trim(), cur: l.value }; }) },
+      sb: { ex: (function () { var gm = {}, ds = 0; sb.rows.forEach(function (r) { if (!r.dat) return; ds += Number(r.ds) || 0; Object.keys(r.g || {}).forEach(function (k) { gm[k] = (gm[k] || 0) + (Number(r.g[k]) || 0); }); }); return { ds: ds > 0 ? Math.round(ds) : null, mixDs: mixList(gm), mixCost: mixList(sb.bySku.reduce(function (o, l) { o[((l.loai === "tt" ? "Tập trung " : "Điểm bán ") + l.sku + " " + (l.name || "")).trim()] = l.value; return o; }, {})), unit: "thùng", kh: sb.total.buoi ? { dat: sb.total.dat, tong: sb.total.buoi } : null }; })(), has: (d.sb || []).length > 0, total: sb.total.hm, buoi: sb.total.buoi, dat: sb.total.dat, warnings: sb.warnings || [], byVung: sbV.map(function (x) { return { key: x.key || "(không vùng)", cur: x.hm }; }), byLine: sb.bySku.map(function (l) { return { key: ((l.loai === "tt" ? "Tập trung " : "Điểm bán ") + l.sku + " " + (l.name || "")).trim(), cur: l.value }; }) },
       hm: { has: (hm.lines || []).length > 0 && (hm.rows || []).length > 0, total: hm.total, warnings: hm.warnings || [], byVung: byV.map(function (x) { return { key: x.vung || "(không vùng)", cur: x.value }; }), byLine: (hm.lines || []).map(function (l) { return { key: (l.sku + " " + (l.name || "")).trim(), cur: l.value }; }) },
       sp: { has: (sp.lines || []).length > 0, total: sp.total, warnings: sp.warnings || [], byLine: (sp.lines || []).map(function (l) { return { key: (l.sku + " " + (l.name || "")).trim(), cur: l.value }; }) },
       pg: { has: (pg.rows || []).length > 0, total: pg.total.total, warnings: pg.warnings || [], parts: { vatDung: pg.total.vatDung, base: pg.total.base, kpi: pg.total.kpi }, byVung: M.groupBy(pg.rows.map(function (r) { return { vung: r.vung, t: r.total }; }), "vung", ["t"]).map(function (x) { return { key: x.key || "(không vùng)", cur: x.t }; }) },
@@ -119,10 +120,22 @@
   }
   function warnNotes(w) { return (w || []).filter(function (x) { return x.level !== "info"; }).slice(0, 3).map(function (x) { return x.msg; }); }
   /** Gộp các nhóm của 1 tháng. in: {month, budgets:{k:số|null}, basic:{agg,run}, clear:{agg,run}, old:{rows,names,T}|null, cttb:{rows,has}, prices, cfg, priceAt, quarter:boolean} */
+  /** Chỉ số phụ cho Lũy kế / Tỷ trọng / Tỷ lệ CTKM (không đổi số thực chi): ds = doanh số cơ sở của chương trình, dsCost = chi phí tương ứng với doanh số đó,
+   *  mixDs / mixCost = tỷ trọng theo nhóm hàng (unit: đ hoặc thùng), kh = {dat, tong} khi có đủ hai số. Thiếu nguồn: để null (không đoán). */
+  function mixList(o) { return Object.keys(o).map(function (k) { return { key: k, v: o[k] }; }).filter(function (x) { return x.v; }).sort(function (a, b) { return b.v - a.v; }); }
+  function kmEx(agg, run, kind, prices) {
+    if (!run) return null;
+    var pfx = "CD|", ds = 0, md = {}, mc = {}, grp = {}; (prices || []).forEach(function (p) { if (p.sku && p.group && !grp[p.sku]) grp[p.sku] = p.group; });
+    (agg || []).forEach(function (x) {
+      if (x.lv === "ds") { var cd = String(x.code).indexOf(pfx) === 0; if ((kind === "clear_date") !== cd) return; var g = cd ? String(x.code).slice(pfx.length) : x.code; ds += Number(x.sales) || 0; md[g] = (md[g] || 0) + (Number(x.sales) || 0); }
+      else if (x.lv === "sku" && x.kind === kind) { var gg = grp[x.key] || "(Chưa có nhóm hàng)"; mc[gg] = (mc[gg] || 0) + (Number(x.amount) || 0); }
+    });
+    return { ds: ds > 0 ? rnd(ds) : null, mixDs: mixList(md), mixCost: mixList(mc), unit: "đ", kh: null };
+  }
   function monthResult(inp) {
     var out = {}, old = inp.old ? oldGroups(inp.old.rows || [], inp.old.names, inp.old.T) : null;
-    out.hang = kmGroup(inp.basic && inp.basic.agg, inp.basic && inp.basic.run, "basic", "CTKM Basic");
-    out.clear = kmGroup(inp.clear && inp.clear.agg, inp.clear && inp.clear.run, "clear_date", "CTKM Cận date");
+    out.hang = kmGroup(inp.basic && inp.basic.agg, inp.basic && inp.basic.run, "basic", "CTKM Basic"); out.hang.ex = kmEx(inp.basic && inp.basic.agg, inp.basic && inp.basic.run, "basic", inp.prices);
+    out.clear = kmGroup(inp.clear && inp.clear.agg, inp.clear && inp.clear.run, "clear_date", "CTKM Cận date"); out.clear.ex = kmEx(inp.clear && inp.clear.agg, inp.clear && inp.clear.run, "clear_date", inp.prices);
     var noOld = { state: "missing", actual: null, notes: ["Chưa tải được dữ liệu Số suất CTKM & CTTL của tháng này (tải 3 file ở Quản lý dữ liệu và Lưu)."], detail: null };
     out.ck = old ? old.ck : noOld; out.si = old ? siWater(old.si, inp.cn && inp.cn.rows) : noOld;
     if (old && out.si.state === "missing" && !(inp.cn && inp.cn.rows && inp.cn.rows.length)) out.si.ckTotal = old.si.total;
@@ -143,6 +156,10 @@
     var sd = (shop.drivers || []).slice(); if (m7 && (m7.sp.has || m7.pg.has)) sd.unshift(drv("Cấu phần ngân sách Shop sữa", parts));
     out.sua = { state: st, actual: act === null ? null : rnd(act), notes: notes, drivers: sd, ckQuarter: ckq && ckq.full ? ckq.actual : null, parts: parts,
       detail: { head: ["Vùng", "Số KH đạt", "Thưởng trưng bày Shop sữa (đ)"], rows: shop.rows, extra: ckq && ckq.detail && inp.quarter ? ckq.detail : null } };
+    var shopRows = (inp.cttb && inp.cttb.rows || []).filter(function (r) { return r[0] === "shop" && String(r[12] || "").charAt(3) !== "1"; }), shopDs = 0, shopDat = 0, cnSua = ((inp.cn && inp.cn.rows) || []).filter(function (x) { return x.ct === "sua"; }), cnMd = {};
+    shopRows.forEach(function (r) { shopDs += Number(r[9]) || 0; if (String(r[13]) === "1") shopDat++; });
+    cnSua.forEach(function (x) { for (var i = 0; i < 10; i++) cnMd[CN_GROUPS[i]] = (cnMd[CN_GROUPS[i]] || 0) + (Number(x.g && x.g[i]) || 0); });
+    out.sua.ex = { ds: shopDs > 0 ? rnd(shopDs) : null, dsCost: shop.amount, mixDs: mixList(cnMd), mixCost: [], unit: "đ", kh: shopRows.length ? { dat: shopDat, tong: shopRows.length } : null, ckq: ckq && ckq.full ? { actual: ckq.actual, ds: ckq.ds, kh: ckq.kh } : null };
     out.hm = !m7 ? { state: "missing", actual: null, notes: ["Chưa đọc được dữ liệu Hàng mẫu CTKM của tháng " + inp.month + " (cần quyền admin hoặc chưa kết nối)."], detail: null }
       : !m7.hm.has ? { state: "missing", actual: null, notes: ["Chưa nhập Hàng mẫu CTKM tháng " + inp.month + " (chọn sản phẩm/số lượng và tải định biên nhân sự ở CTKM → Hàng mẫu)."].concat(warnNotes(m7.hm.warnings)), detail: null }
       : { state: (m7.hm.warnings || []).some(function (w) { return /giá/i.test(w.msg); }) ? "partial" : "ok", actual: rnd(m7.hm.total), notes: warnNotes(m7.hm.warnings), drivers: [drv("Vùng", m7.hm.byVung), drv("Sản phẩm", m7.hm.byLine)], detail: { head: ["Vùng", "Thành tiền (đ)"], rows: m7.hm.byVung.map(function (x) { return [x.key, rnd(x.cur)]; }) } };
@@ -153,6 +170,10 @@
       : !(m7.sb && m7.sb.has) ? { state: "missing", actual: null, notes: ["Chưa tải Check-in và BC 2.2 cho chương trình Sampling tháng " + inp.month + " (menu Sampling)."].concat(warnNotes(m7.sb && m7.sb.warnings)), detail: null }
       : { state: (m7.sb.warnings || []).some(function (w) { return /giá|Chưa chọn/i.test(w.msg); }) ? "partial" : "ok", actual: rnd(m7.sb.total), notes: ["Ngân sách Sampling = giá trị hàng mẫu của " + m7.sb.dat + " / " + m7.sb.buoi + " buổi đạt (có check-in đủ giờ và có doanh số BC 2.2)."].concat(warnNotes(m7.sb.warnings)), drivers: [drv("Vùng", m7.sb.byVung), drv("Sản phẩm", m7.sb.byLine)], detail: { head: ["Vùng", "Hàng mẫu (đ)"], rows: m7.sb.byVung.map(function (x) { return [x.key, rnd(x.cur)]; }) } };
     out.tb = tbGroup(inp.cttb && inp.cttb.rows, inp.cttb && inp.cttb.has, inp.prices, inp.cfg, inp.month, inp.priceAt);
+    var tbRows = (inp.cttb && inp.cttb.rows || []).filter(function (r) { return r[0] !== "META" && (r[0] === "sua" || r[0] === "fz" || r[0] === "ww") && String(r[12] || "").charAt(3) !== "1"; }), tbDs = 0, tbDat = 0, tbMd = {};
+    tbRows.forEach(function (r) { var d = Number(r[9]) || 0; tbDs += d; tbMd[TB_NAMES[r[0]] || r[0]] = (tbMd[TB_NAMES[r[0]] || r[0]] || 0) + d; if (String(r[13]) === "1") tbDat++; });
+    out.tb.ex = tbRows.length ? { ds: tbDs > 0 ? rnd(tbDs) : null, mixDs: mixList(tbMd), mixCost: mixList((out.tb.drivers && out.tb.drivers[0] ? out.tb.drivers[0].rows : []).reduce(function (o, r) { o[r.key] = r.cur; return o; }, {})), unit: "đ", kh: { dat: tbDat, tong: tbRows.length } } : null;
+    if (out.sampling && out.sampling.actual !== null && m7 && m7.sb) out.sampling.ex = m7.sb.ex || null;
     return out;
   }
   /** Gắn ngân sách duyệt + trạng thái sử dụng vào kết quả. */
@@ -161,7 +182,7 @@
       var g = res[c.k], b = budgets && budgets[c.k] != null ? budgets[c.k] : null, a = g.actual;
       var pct = b > 0 && a !== null ? a / b : null, dev = b !== null && a !== null ? b - a : null, lvl = "na";
       if (g.state === "later") lvl = "later"; else if (g.state === "missing" || a === null) lvl = "missing"; else if (b === null) lvl = "nobudget"; else if (a > b) lvl = "over"; else if (pct >= 0.9) lvl = "warn"; else lvl = "ok";
-      return { k: c.k, n: c.n, src: c.src, budget: b, actual: a, dev: dev, pct: pct, level: lvl, state: g.state, notes: g.notes || [], detail: g.detail, qty: g.qty, meta: g.meta, missing: g.missing, used: g.used, ckQuarter: g.ckQuarter, drivers: g.drivers || [] };
+      return { k: c.k, n: c.n, src: c.src, budget: b, actual: a, dev: dev, pct: pct, level: lvl, state: g.state, notes: g.notes || [], detail: g.detail, qty: g.qty, meta: g.meta, missing: g.missing, used: g.used, ckQuarter: g.ckQuarter, drivers: g.drivers || [], ex: g.ex || null };
     });
   }
   /** Cộng nhiều tháng (xem theo Quý): mỗi nhóm cộng ngân sách + thực chi; thiếu dữ liệu 1 tháng => nhóm đó 'partial' kèm nêu tháng thiếu. */

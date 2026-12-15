@@ -249,6 +249,13 @@
   });
   dlg.addEventListener("click", function (e) { if (e.target === dlg) dlg.close(); });
 
+  /* Cho module Lũy kế (m9-trend.js): đọc kết quả từng tháng bằng đúng hàm của Dashboard; chỉ admin (ns.init từ chối tài khoản khác). */
+  window.M6X = {
+    ready: function () { return S.ns && S.loadedPin === pin() ? Promise.resolve(true) : loadAll(false).then(function () { return !!S.ns; }, function () { return false; }); },
+    months: function () { return (S.months || []).slice().sort(); },
+    month: function (m) { return computeMonth(m).then(function (c) { return { month: m, groups: C.withBudget(c.res, budgetsOf(m)), suaCk: c.suaCk, hasOld: c.hasOld }; }); },
+    restore: function (m) { return ensureOld(m); }
+  };
   function show() { sec.hidden = false; if (!S.ns || S.loadedPin !== pin()) loadAll(false); else render(); }
   function hide() { sec.hidden = true; if (dlg.open) dlg.close(); }
   window.M6 = { show: show, hide: hide, state: S, saveCn: saveCn };
