@@ -13,6 +13,7 @@
     hm: { t: "Hàng mẫu (CTKM)", d: "Mỗi tháng chọn sản phẩm và số lượng phân bổ cho từng cấp SM / PSS / ASM / RSM; nhân với số nhân sự trong file định biên (theo NPP / vùng / miền) và giá NPP." },
     sp: { t: "Hàng mẫu Sampling", d: "Mỗi tháng chọn sản phẩm và số lượng hàng mẫu cho Sampling; giá trị = số lượng × giá bán NPP (giá áp dụng chung trong Bảng giá)." },
     pg: { t: "PG sampling", d: "Lương PG = chi phí vật dụng 40.000 đ/điểm bán/tháng + 120.000 đ/buổi (Hà Nội, TP HCM 140.000 đ) + thưởng KPI: buổi đạt từ 3 thùng thì 5.000 đ × toàn bộ số thùng của buổi đó. Các mức chỉnh được trong cấu hình tháng." },
+    sb: { t: "Chương trình Sampling", d: "Buổi Sampling lấy từ file Check-in; hàng bán và doanh số lấy từ BC 2.2 đúng khách hàng + ngày. Buổi đạt = đủ giờ tối thiểu và có doanh số. Ngân sách Sampling = giá trị hàng mẫu (theo loại hình Sampling điểm bán / tập trung) của các buổi đạt, tính theo giá NPP." },
     vp: { t: "VPKM cho KH", d: "Số lượng áo thun, balo, khay đá, túi tote lấy từ BC 2.2 (ngành hàng vật phẩm khuyến mãi, Hàng KM trừ KH Trả Hàng KM) × đơn giá vật phẩm." }
   };
   var S = { kind: "hm", month: "", data: null, gia: [], loadedPin: null, busy: "", err: "", flash: "", cfg: {}, dirty: false, level: "vung", prev: null, stage: null, open: {} };
@@ -46,7 +47,8 @@
       var d = r[0], gi = r[1];
       if (!d || !d.ok) { S.busy = ""; S.data = null; S.err = ((d && d.error) || "Không tải được dữ liệu.") + (d && /act không hợp lệ/.test(d.error || "") ? " — Apps Script đang chạy bản cũ chưa có phần Hàng mẫu/PG/VPKM: dán lại ĐÚNG 2 file m4.gs và m4_core.gs (bản mới nhất), rồi Deploy → New version." : ""); render(); return; }
       S.data = d; S.gia = gi && gi.ok ? (gi.gia || []).filter(function (x) { return !x.status || x.status === "active"; }) : [];
-      S.cfg = { hm: clone(d.hmcfg) || { lines: [] }, sp: clone(d.spcfg) || { lines: [] }, pg: Object.assign(clone(C.DEFAULT_PG), clone(d.pgcfg) || {}), vp: clone(d.vpcfg) || clone(C.DEFAULT_VP) };
+      S.cfg = { hm: clone(d.hmcfg) || { lines: [] }, sp: clone(d.spcfg) || { lines: [] }, pg: Object.assign(clone(C.DEFAULT_PG), clone(d.pgcfg) || {}), vp: clone(d.vpcfg) || clone(C.DEFAULT_VP), sb: Object.assign(clone(C.DEFAULT_SB), clone(d.sbcfg) || {}) };
+      S.sbRows = clone(d.sb) || []; S.defSb = !d.sbcfg; S.sbDirty = false; S.sbMsg = "";
       S.pgRows = clone(d.pg) || []; S.defPg = !d.pgcfg; S.defVp = !d.vpcfg; S.dirty = false; S.busy = ""; render();
     }).catch(function (e) { S.busy = ""; S.err = "Không kết nối được máy chủ: " + e.message; render(); });
   }
@@ -60,11 +62,11 @@
     }).catch(function (e) { S.busy = ""; S.err = "Không kết nối được máy chủ: " + e.message; render(); });
   }
   function copyPrev(kind) {
-    var key = kind === "hm" ? "hmcfg" : "spcfg", pm = prevMonth(S.month);
+    var key = kind === "hm" ? "hmcfg" : kind === "sb" ? "sbcfg" : "spcfg", pm = prevMonth(S.month);
     S.busy = "Đang đọc cấu hình tháng " + pm + "..."; render();
     return get("m7.get", "&thang=" + pm).then(function (d) {
-      S.busy = ""; if (!d || !d.ok || !d[key] || !d[key].lines.length) { S.err = "Tháng " + pm + " chưa có cấu hình để sao chép."; render(); return; }
-      S.err = ""; S.cfg[kind] = clone(d[key]); S.dirty = true; S.flash = "Đã sao chép từ tháng " + pm + " — bấm Lưu cấu hình để áp dụng cho tháng " + S.month + "."; render();
+      S.busy = ""; if (!d || !d.ok || !d[key] || (kind !== "sb" && !d[key].lines.length)) { S.err = "Tháng " + pm + " chưa có cấu hình để sao chép."; render(); return; }
+      S.err = ""; S.cfg[kind] = kind === "sb" ? Object.assign(clone(C.DEFAULT_SB), clone(d[key])) : clone(d[key]); S.dirty = true; S.flash = "Đã sao chép từ tháng " + pm + " — bấm Lưu cấu hình để áp dụng cho tháng " + S.month + "."; render();
     });
   }
 
@@ -160,11 +162,62 @@
     var t = '<div class="tw"><table class="kt">' + th([["Miền"], ["Vùng"], ["NPP"]].concat(gs.map(function (g) { return [g.ten, 1]; })).concat([["Giá trị (đ)", 1]])) + "<tbody>" + res.rows.map(function (r) { return "<tr><td>" + E(r.mien) + "</td><td>" + E(r.vung) + "</td><td>" + E(r.npp) + "</td>" + gs.map(function (g) { return '<td class="n">' + nd(r.qty[g.ten] || 0) + "</td>"; }).join("") + '<td class="n">' + nf(r.value) + "</td></tr>"; }).join("") + '<tr class="tot"><td colspan="3">Tổng</td>' + gs.map(function (g) { return '<td class="n">' + nd(tt.qty[g.ten] || 0) + "</td>"; }).join("") + '<td class="n">' + nf(tt.value) + "</td></tr></tbody></table></div>";
     return h + resCard("VPKM cho khách hàng tháng " + S.month, (d.vp.length ? "" : '<div class="warn">Chưa có dữ liệu BC 2.2 cho tháng ' + E(S.month) + ". Tải file BC 2.2 ở trên.</div>") + warnHtml(res.warnings) + '<div class="fl"><button id="m7x">⬇ Xuất Excel</button></div>' + t);
   }
+  /* ---------- Sampling (điểm bán / tập trung) ---------- */
+  function sbLines(t) {
+    var L = S.cfg.sb[t] || (S.cfg.sb[t] = []);
+    return '<div class="tw"><table class="kt">' + th([["Mã SKU"], ["Đơn vị"], ["SL / buổi", 1], [""]]) + "<tbody>" + L.map(function (l, i) {
+      var nm = ""; for (var j = 0; j < S.gia.length; j++) if (S.gia[j].sku === l.sku) { nm = S.gia[j].name || ""; break; }
+      return '<tr data-st="' + t + '" data-si="' + i + '"><td><input class="w" list="m7sku" data-sf="sku" value="' + E(l.sku) + '" placeholder="Mã SKU"><div class="nt">' + E(nm) + '</div></td><td><select data-sf="unit"><option value="thung"' + (l.unit !== "le" ? " selected" : "") + '>Thùng</option><option value="le"' + (l.unit === "le" ? " selected" : "") + '>Lẻ</option></select></td><td><input type="number" min="0" step="any" data-sf="sl" value="' + (l.sl != null ? l.sl : 0) + '"></td><td><button class="m7sx" data-st="' + t + '" data-si="' + i + '">✕</button></td></tr>';
+    }).join("") + '</tbody></table></div><div class="fl" style="margin-top:6px"><button class="m7sa" data-st="' + t + '">+ Thêm sản phẩm</button></div>';
+  }
+  function sbCfgCard() {
+    var c = S.cfg.sb;
+    return '<details class="card"' + (S.defSb || S.dirty || S.cfgOpen ? " open" : "") + '><summary><b>Cấu hình Sampling tháng ' + E(S.month) + "</b>" + (S.defSb ? ' <span class="nt">(đang dùng mặc định, chưa lưu)</span>' : "") + '</summary>' +
+      '<div class="fl" style="margin-top:10px"><label>Số giờ tối thiểu / buổi (giờ chụp ảnh cuối − đầu)<br><input type="number" min="0" step="any" data-sc="gioMin" value="' + (c.gioMin == null ? 2 : c.gioMin) + '"></label><label>Doanh số tối thiểu / buổi (đ, phải lớn hơn)<br><input type="number" min="0" step="any" style="width:130px" data-sc="dsMin" value="' + (c.dsMin || 0) + '"></label></div>' +
+      '<h4 style="margin:10px 0 4px">Nhóm sản phẩm hàng bán (BC 2.2) — từ khóa trong tên sản phẩm, phân tách bằng ;</h4><div class="tw"><table class="kt">' + th([["Nhóm"], ["Từ khóa"], [""]]) + "<tbody>" + (c.groups || []).map(function (g, i) { return '<tr data-sgi="' + i + '"><td><input data-sg="ten" value="' + E(g.ten) + '"></td><td><input class="w" style="width:260px" data-sg="tuKhoa" value="' + E(g.tuKhoa) + '"></td><td><button class="m7sgx" data-sgi="' + i + '">✕</button></td></tr>'; }).join("") + '</tbody></table></div><div class="fl" style="margin-top:6px"><button id="m7sga">+ Thêm nhóm</button></div>' +
+      '<h4 style="margin:10px 0 4px">Hàng mẫu mỗi buổi — Sampling điểm bán</h4>' + sbLines("dd") + '<h4 style="margin:10px 0 4px">Hàng mẫu mỗi buổi — Sampling tập trung</h4>' + sbLines("tt") + skuList() +
+      '<div class="fl" style="margin-top:8px"><button id="m7sbcp">Sao chép từ tháng ' + E(prevMonth(S.month)) + '</button><button id="m7sbsave" class="pri">Lưu cấu hình</button>' + (S.dirty ? '<span class="nt">Có thay đổi chưa lưu — kết quả bên dưới vẫn là số đã lưu.</span>' : "") + '</div><p class="nt">Giá hàng mẫu tra theo NPP của buổi + SKU + ngày hiệu lực trong Bảng giá; thiếu giá thì cảnh báo và tính 0.</p></details>';
+  }
+  function viewSb() {
+    var d = S.data, rows = S.sbRows || [], cfgSaved = d.sbcfg || C.DEFAULT_SB, res = C.calcSb(cfgSaved, rows, opts()), tt = res.total, gn = (cfgSaved.groups || []).map(function (g) { return g.ten; }).concat(["Khác"]);
+    S._res = { sb: res, gn: gn };
+    var h = sbCfgCard() + '<div class="card"><h3 style="margin:0 0 6px">Dữ liệu buổi Sampling</h3><p class="nt">Bước 1: tải file Check-in (buổi, điểm bán, giờ chụp). Bước 2: tải BC 2.2 (cả tháng) để lấy hàng bán và doanh số đúng KH + ngày của từng buổi. Sau đó bấm Lưu danh sách buổi.</p><div class="fl"><label>1. File Check-in<br><input type="file" id="m7fc" accept=".xlsx,.xls,.xlsb,.csv"></label><label>2. BC 2.2<br><input type="file" id="m7f22" accept=".xlsx,.xls,.xlsb,.csv"></label><button id="m7sbrows" class="pri"' + (S.sbDirty && rows.length ? "" : " disabled") + '>Lưu danh sách buổi</button></div>' + (S.sbMsg ? '<div class="nt">' + S.sbMsg + "</div>" : "") + (S.sbDirty ? '<div class="nt">Có thay đổi chưa lưu.</div>' : "") + "</div>";
+    h += '<div class="kp"><div class="k"><span>Ngân sách Sampling (hàng mẫu buổi đạt)</span><b>' + nf(tt.hm) + ' đ</b></div><div class="k"><span>Buổi đạt / tổng buổi</span><b>' + tt.dat + " / " + tt.buoi + '</b></div><div class="k"><span>Doanh số các buổi (BC 2.2)</span><b>' + nf(tt.ds) + " đ</b></div></div>";
+    var lvl = S.level === "mien" || S.level === "vung" || S.level === "npp" ? S.level : "vung", key = lvl === "npp" ? "nppTen" : lvl;
+    var by = C.groupBy(res.rows.map(function (r) { return { mien: r.mien, vung: r.vung, nppTen: (r.npp ? r.npp + " - " : "") + r.nppTen, buoi: 1, dat: r.dat, ds: r.ds, hm: r.hm }; }), key, ["buoi", "dat", "ds", "hm"]);
+    var seg = '<div class="fl"><label>Xem theo<br><select id="m7lv">' + [["mien", "Miền"], ["vung", "Vùng"], ["npp", "NPP"]].map(function (x) { return '<option value="' + x[0] + '"' + (lvl === x[0] ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + '</select></label><button id="m7x">⬇ Xuất Excel</button></div>';
+    var t1 = '<div class="tw"><table class="kt">' + th([[lvl === "mien" ? "Miền" : lvl === "vung" ? "Vùng" : "NPP"], ["Số buổi", 1], ["Buổi đạt", 1], ["Doanh số (đ)", 1], ["Hàng mẫu (đ)", 1]]) + "<tbody>" + by.map(function (r) { return "<tr><td>" + E(r.key) + '</td><td class="n">' + nd(r.buoi) + '</td><td class="n">' + nd(r.dat) + '</td><td class="n">' + nf(r.ds) + '</td><td class="n">' + nf(r.hm) + "</td></tr>"; }).join("") + '<tr class="tot"><td>Tổng</td><td class="n">' + tt.buoi + '</td><td class="n">' + tt.dat + '</td><td class="n">' + nf(tt.ds) + '</td><td class="n">' + nf(tt.hm) + "</td></tr></tbody></table></div>";
+    var t2 = '<h4 style="margin:12px 0 4px">Hàng mẫu theo sản phẩm (buổi đạt)</h4><div class="tw"><table class="kt">' + th([["Loại hình"], ["Mã SKU"], ["Sản phẩm"], ["Đơn vị"], ["Số lượng", 1], ["Giá trị (đ)", 1]]) + "<tbody>" + res.bySku.map(function (l) { return "<tr><td>" + (l.loai === "tt" ? "Tập trung" : "Điểm bán") + "</td><td>" + E(l.sku) + "</td><td>" + E(l.name) + "</td><td>" + (l.unit === "le" ? "Lẻ" : "Thùng") + '</td><td class="n">' + nd(l.qty) + '</td><td class="n">' + nf(l.value) + "</td></tr>"; }).join("") + "</tbody></table></div>";
+    var shown = res.rows.slice().sort(function (a, b) { return a.ngay < b.ngay ? -1 : a.ngay > b.ngay ? 1 : 0; });
+    var t3 = '<h4 style="margin:12px 0 4px">Chi tiết từng buổi (' + shown.length + ' buổi — khung cuộn, tải Excel để xem đủ)</h4><div class="pgt" style="max-height:520px"><table class="kt" style="min-width:1300px">' + th([["Ngày"], ["Loại hình"], ["Miền"], ["Vùng"], ["NPP"], ["Mã điểm bán"], ["Tên điểm bán"], ["Vào"], ["Ra"], ["Giờ", 1]].concat(gn.map(function (g) { return [g + " (thùng)", 1]; })).concat([["Doanh số (đ)", 1], ["Kết quả"], ["Hàng mẫu (đ)", 1]])) + "<tbody>" + shown.map(function (r) {
+      return "<tr><td style=\"white-space:nowrap\">" + E(C.dateVn(r.ngay)) + "</td><td>" + (r.loai === "tt" ? "Tập trung" : "Điểm bán") + "</td><td>" + E(r.mien) + "</td><td>" + E(r.vung) + "</td><td>" + E(r.nppTen || r.npp) + "</td><td>" + E(r.diem) + "</td><td>" + E(r.diemTen) + "</td><td>" + E(r.vao) + "</td><td>" + E(r.ra) + '</td><td class="n">' + nd(r.gio) + "</td>" + gn.map(function (g) { return '<td class="n">' + nd((r.g || {})[g] || 0) + "</td>"; }).join("") + '<td class="n">' + nf(r.ds) + "</td><td>" + (r.dat ? '<span class="ok">✓ đạt</span>' : '<span class="nt">' + E(r.why) + "</span>") + '</td><td class="n">' + nf(r.hm) + "</td></tr>"; }).join("") + "</tbody></table></div>";
+    return h + resCard("Chương trình Sampling tháng " + S.month, (rows.length ? "" : '<div class="warn">Chưa có danh sách buổi Sampling cho tháng ' + E(S.month) + ". Tải file Check-in và BC 2.2 ở trên.</div>") + warnHtml(res.warnings) + seg + t1 + t2 + t3);
+  }
+  function sbWanted(rows) { var w = {}; rows.forEach(function (b) { w[C.norm(b.diem) + "|" + b.ngay] = 1; }); return w; }
+  function onSbFile(f, which) {
+    if (!f) return; S.err = ""; S.flash = ""; S.busy = "Đang đọc file " + f.name + "..."; render();
+    readAoa(f).then(function (aoa) {
+      S.busy = "";
+      if (which === "ci") {
+        var r = C.parseCheckinAoa(aoa, S.month); if (r.errors.length && !r.rows.length) { S.err = r.errors[0].msg; render(); return; }
+        var old = {}; (S.sbRows || []).forEach(function (b) { old[C.norm(b.diem || b.diemTen) + "|" + b.ngay] = b; });
+        r.rows.forEach(function (b) { var o = old[C.norm(b.diem || b.diemTen) + "|" + b.ngay]; if (o && o.k22) { b.k22 = 1; b.ds = o.ds; b.g = o.g; } });
+        S.sbRows = r.rows; S.sbDirty = true;
+        S.sbMsg = "Đọc được <b>" + r.rows.length + "</b> buổi (" + r.rows.filter(function (x) { return x.loai === "dd"; }).length + " điểm bán, " + r.rows.filter(function (x) { return x.loai === "tt"; }).length + " tập trung)" + (r.ignored ? "; bỏ " + r.ignored + " ảnh ngoài tháng " + E(S.month) : "") + (r.errors.length ? "; <b style=\"color:var(--r)\">" + r.errors.length + " dòng lỗi</b> (dòng " + r.errors[0].line + ": " + E(r.errors[0].msg) + ")" : "") + ". Tiếp theo tải BC 2.2.";
+      } else {
+        if (!(S.sbRows || []).length) { S.err = "Tải file Check-in trước (cần danh sách buổi để ghép BC 2.2)."; render(); return; }
+        var s = C.parseSampling22(aoa, S.cfg.sb.groups, sbWanted(S.sbRows)); if (s.errors.length && !Object.keys(s.sales).length) { S.err = s.errors[0].msg; render(); return; }
+        var n = C.attachSales(S.sbRows, s.sales); S.sbDirty = true;
+        S.sbMsg = "BC 2.2: ghép được <b>" + n + " / " + S.sbRows.length + "</b> buổi có hàng bán" + (s.extra ? "; có " + s.extra + " KH kênh Sampling có đơn nhưng không nằm trong file Check-in (không tính)" : "") + (s.errors.length ? "; " + s.errors.length + " dòng lỗi" : "") + ". Buổi không ghép được (Sampling tập trung ở chợ chưa có mã KH, hoặc không có đơn) sẽ không đạt.";
+      }
+      render();
+    }).catch(function (e) { S.busy = ""; S.err = "Không đọc được file: " + e.message; render(); });
+  }
   function render() {
     var k = KINDS[S.kind], h = '<div class="card"><h2 style="margin-top:0">' + E(k.t) + "</h2><p class=\"nt\">" + E(k.d) + "</p>" +
       '<div class="fl"><label>Tháng<br><input type="month" id="m7m" value="' + E(S.month || curM()) + '"></label><button id="m7r">↻ Tải lại</button></div>' + (S.busy ? '<p class="nt"><span class="sp2"></span>' + E(S.busy) + "</p>" : "") +
       (S.err ? '<div class="warn" style="color:var(--r)">' + E(S.err) + "</div>" : "") + (S.flash ? '<div class="nt" style="color:#1a7f4b" id="m7fl">' + E(S.flash) + "</div>" : "") + "</div>";
-    if (S.data && !S.busy) h += S.kind === "hm" ? viewHm() : S.kind === "sp" ? viewSp() : S.kind === "pg" ? viewPg() : viewVp();
+    if (S.data && !S.busy) h += S.kind === "hm" ? viewHm() : S.kind === "sp" ? viewSp() : S.kind === "pg" ? viewPg() : S.kind === "sb" ? viewSb() : viewVp();
     sec.innerHTML = h;
   }
 
@@ -176,6 +229,9 @@
     else if (t.dataset.m && t.dataset.r !== undefined) { var R = S.pgRows[+t.dataset.r], f = t.dataset.m; R[f] = t.type === "number" ? (t.value === "" ? 0 : Number(t.value)) : t.value; var c = q('[data-tot="' + t.dataset.r + '"]', sec); if (c) c.innerHTML = "<b>" + nd(C.pgThung(R)) + "</b>"; var dk = q('[data-dat="' + t.dataset.r + '"]', sec), tv = C.pgThung(R); if (dk) dk.textContent = tv > 0 && tv >= (Number(S.cfg.pg.kpiMin) || 0) - 1e-9 ? "✓" : ""; S.dirtyPe = true; }
     else if (t.dataset.p) { S.cfg.pg[t.dataset.p] = t.dataset.p === "areas" ? t.value.split(";").map(function (x) { return x.trim(); }).filter(Boolean) : Number(t.value || 0); S.dirty = true; }
     else if (t.dataset.g && row) { S.cfg.vp.groups[+row.dataset.i][t.dataset.g] = t.type === "number" ? Number(t.value || 0) : t.value; S.dirty = true; }
+    else if (t.dataset.sc) { S.cfg.sb[t.dataset.sc] = Number(t.value || 0); S.dirty = true; }
+    else if (t.dataset.sg) { S.cfg.sb.groups[+t.closest("tr").dataset.sgi][t.dataset.sg] = t.value; S.dirty = true; }
+    else if (t.dataset.sf) { var sr = t.closest("tr"); setPath(S.cfg.sb[sr.dataset.st][+sr.dataset.si], t.dataset.sf, t.type === "number" ? Number(t.value || 0) : t.value); S.dirty = true; }
     else if (t.id === "m7ng") { S.cfg.vp.nganh = t.value; S.dirty = true; }
   });
   sec.addEventListener("change", function (e) {
@@ -184,6 +240,9 @@
     else if (t.id === "m7lv") { S.level = t.value; render(); }
     else if (t.id === "m7pf" || t.id === "m7pv") { (S.pgf = S.pgf || {})[t.dataset.k] = t.value; render(); }
     else if (t.id === "m7f") onFile(t.files && t.files[0]);
+    else if (t.id === "m7fc") onSbFile(t.files && t.files[0], "ci");
+    else if (t.id === "m7f22") onSbFile(t.files && t.files[0], "22");
+    else if (t.dataset.sf === "unit") { var sr = t.closest("tr"); S.cfg.sb[sr.dataset.st][+sr.dataset.si].unit = t.value; S.dirty = true; }
     else if (t.dataset.f === "unit") { var row = t.closest("tr[data-i]"); S.cfg[S.kind].lines[+row.dataset.i].unit = t.value; S.dirty = true; }
   });
   function onFile(f) {
@@ -202,7 +261,13 @@
     if (b.id === "m7r") load();
     else if (b.id === "m7add") { cf.lines.push(kind === "hm" ? { sku: "", unit: "thung", q: { sm: 0, pss: 0, asm: 0, rsm: 0 } } : { sku: "", unit: "thung", sl: 0, note: "" }); S.dirty = true; render(); }
     else if (b.className === "m7x") { cf.lines.splice(+b.dataset.i, 1); S.dirty = true; render(); }
-    else if (b.id === "m7cp") copyPrev(kind);
+    else if (b.id === "m7cp" || b.id === "m7sbcp") copyPrev(kind);
+    else if (b.className === "m7sa") { (cf[b.dataset.st] = cf[b.dataset.st] || []).push({ sku: "", unit: "thung", sl: 0 }); S.dirty = true; S.cfgOpen = true; render(); }
+    else if (b.className === "m7sx") { cf[b.dataset.st].splice(+b.dataset.si, 1); S.dirty = true; S.cfgOpen = true; render(); }
+    else if (b.id === "m7sga") { cf.groups.push({ ten: "", tuKhoa: "" }); S.dirty = true; S.cfgOpen = true; render(); }
+    else if (b.className === "m7sgx") { cf.groups.splice(+b.dataset.sgi, 1); S.dirty = true; S.cfgOpen = true; render(); }
+    else if (b.id === "m7sbsave") { S.cfgOpen = true; save("sbcfg", [{ gioMin: cf.gioMin, dsMin: cf.dsMin, groups: cf.groups.filter(function (g) { return String(g.ten || "").trim(); }), dd: (cf.dd || []).filter(function (l) { return String(l.sku || "").trim(); }), tt: (cf.tt || []).filter(function (l) { return String(l.sku || "").trim(); }) }]); }
+    else if (b.id === "m7sbrows") { var rr = (S.sbRows || []).map(function (x) { var o = Object.assign({}, x); delete o.line; return o; }); if (!rr.length) { S.err = "Chưa có buổi nào để lưu."; render(); return; } save("sb", rr); }
     else if (b.id === "m7gadd") { S.cfg.vp.groups.push({ ten: "", tuKhoa: "", gia: 0 }); S.dirty = true; render(); }
     else if (b.className === "m7gx") { S.cfg.vp.groups.splice(+b.dataset.i, 1); S.dirty = true; render(); }
     else if (b.id === "m7save") { S.cfgOpen = true;
@@ -228,6 +293,9 @@
     if (r.hm) { var g = C.groupHm(r.hm, "npp"); xl([["Theo NPP", [["Miền", "Vùng", "NPP", "SM", "PSS", "ASM", "RSM", "Giá trị"]].concat(g.map(function (x) { return [x.mien, x.vung, x.npp, x.heads.sm, x.heads.pss, x.heads.asm, x.heads.rsm, x.value]; }))], ["Theo sản phẩm", [["SKU", "Sản phẩm", "Đơn vị", "SL", "Giá trị"]].concat(r.hm.lines.map(function (l) { return [l.sku, l.name, l.unit === "le" ? "Lẻ" : "Thùng", l.qty, l.value]; }))]], nm); }
     else if (r.sp) xl([["Sampling", [["SKU", "Sản phẩm", "Đơn vị", "SL", "Giá NPP", "Giá trị", "Ghi chú"]].concat(r.sp.lines.map(function (l) { return [l.sku, l.name, l.unit === "le" ? "Lẻ" : "Thùng", l.qty, l.price, l.value, l.note]; }))]], nm);
     else if (r.pg) xl([["PG", [["Tên PG", "Miền", "Vùng", "Tỉnh", "Mã NPP", "Tên NPP", "Số điểm bán", "Số buổi", "Tổng thùng", "Buổi đạt KPI", "Thùng tính thưởng", "Chi phí vật dụng", "Lương buổi", "Thưởng KPI", "Tổng"]].concat(r.pg.rows.map(function (x) { return [x.ten, x.mien, x.vung, x.tinh, x.npp, x.nppTen, x.soDiem, x.buoi, x.thung, x.buoiDat, x.thungDat, x.vatDung, x.base, x.kpi, x.total]; }))], ["Theo vùng", [["Vùng", "PG", "Điểm bán", "Số buổi", "Vật dụng", "Lương buổi", "Thưởng KPI", "Tổng"]].concat(r.byV.map(function (x) { return [x.key, x.pg, x.soDiem, x.buoi, x.vatDung, x.base, x.kpi, x.total]; }))], ["Chi tiết buổi", [["Tên PG", "Ngày", "Mã điểm bán", "Tên điểm bán", "Số buổi", "Thùng/buổi", "Đạt KPI", "Thưởng KPI"]].concat([].concat.apply([], r.pg.rows.map(function (g) { return g.ss.map(function (x) { return [g.ten, C.dateVn(x.ngay), x.diem, x.diemTen, x.buoi, x.thung, x.dat ? "Đạt" : "", x.kpi]; }); })))]], nm);
+    else if (r.sb) { var gn = r.gn, by = C.groupBy(r.sb.rows.map(function (x) { return { vung: x.vung, buoi: 1, dat: x.dat, ds: x.ds, hm: x.hm }; }), "vung", ["buoi", "dat", "ds", "hm"]);
+      xl([["Theo vùng", [["Vùng", "Số buổi", "Buổi đạt", "Doanh số", "Hàng mẫu"]].concat(by.map(function (x) { return [x.key, x.buoi, x.dat, x.ds, x.hm]; }))], ["Theo sản phẩm", [["Loại hình", "SKU", "Sản phẩm", "Đơn vị", "SL", "Giá trị"]].concat(r.sb.bySku.map(function (l) { return [l.loai === "tt" ? "Tập trung" : "Điểm bán", l.sku, l.name, l.unit === "le" ? "Lẻ" : "Thùng", l.qty, l.value]; }))],
+        ["Chi tiết buổi", [["Ngày", "Loại hình", "Miền", "Vùng", "Mã NPP", "Tên NPP", "Mã điểm bán", "Tên điểm bán", "Vào", "Ra", "Giờ"].concat(gn.map(function (g) { return g + " (thùng)"; })).concat(["Doanh số", "Kết quả", "Lý do", "Hàng mẫu"])].concat(r.sb.rows.map(function (x) { return [C.dateVn(x.ngay), x.loai === "tt" ? "Tập trung" : "Điểm bán", x.mien, x.vung, x.npp, x.nppTen, x.diem, x.diemTen, x.vao, x.ra, x.gio].concat(gn.map(function (g) { return (x.g || {})[g] || 0; })).concat([x.ds, x.dat ? "Đạt" : "Không đạt", x.why, x.hm]); }))]], nm); }
     else if (r.vp) { var gs = r.vp.groups, hd = ["Miền", "Vùng", "NPP"].concat(gs.map(function (x) { return x.ten; })).concat(["Giá trị"]); xl([["VPKM", [hd].concat(r.vp.rows.map(function (x) { return [x.mien, x.vung, x.npp].concat(gs.map(function (y) { return x.qty[y.ten] || 0; })).concat([x.value]); }))]], nm); }
   }
   window.M7 = { show: show, hide: hide, state: S };

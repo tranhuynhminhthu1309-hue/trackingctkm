@@ -31,7 +31,7 @@
       { k: "fz", t: "Frozen", kind: "m3", prog: "fz" },
       { k: "ww", t: "Tủ đông Want Want", kind: "m3", prog: "ww" },
       { k: "sua", t: "Sữa các loại", kind: "m3", prog: "sua" }] },
-    { k: "sampling", t: "Sampling", kind: "ph" },
+    { k: "sampling", t: "Sampling", kind: "m7", m7: "sb" },
     { k: "data", t: "Quản lý dữ liệu", kind: "data" },
     { k: "cfg", t: "Cấu hình / Mapping", kind: "m4", v: "m4cfg" }
   ];

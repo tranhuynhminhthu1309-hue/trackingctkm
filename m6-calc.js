@@ -8,7 +8,7 @@
     { k: "clear", n: "Chương trình clear date", src: "CTKM Cận date (đã lưu)" }, { k: "si", n: "Chương trình Shop sỉ", src: "CTTL Shop sỉ" },
     { k: "sua", n: "Chương trình Shop sữa", src: "CTTB Shop sữa + CK tích lũy quý + Hàng mẫu Sampling + PG sampling" }, { k: "tb", n: "Chương trình trưng bày", src: "CTTB Sữa, Frozen, Tủ đông Want Want × Bảng giá NPP" },
     { k: "hm", n: "Hàng mẫu (CTKM)", src: "Hàng mẫu CTKM (SL phân bổ × giá NPP)" }, { k: "vp", n: "KM cho người tiêu dùng", src: "VPKM cho KH Shop sữa (BC 2.2 × đơn giá vật phẩm)" },
-    { k: "sampling", n: "Chương trình Sampling", src: "Kết quả chương trình Sampling (sẽ tính sau)" }];
+    { k: "sampling", n: "Chương trình Sampling", src: "Hàng mẫu các buổi Sampling đạt (Check-in + BC 2.2)" }];
   var TB_NAMES = { sua: "Trưng bày Sữa (lốc ADCA)", fz: "Frozen thường (thùng Frozen 201ml)", ww: "Tủ đông Want Want (thùng Frozen 201ml)" };
   function rnd(x) { return Math.round(x); }
   function pad(n) { return (n < 10 ? "0" : "") + n; }
@@ -106,9 +106,11 @@
    *  M = M7CALC; d = kết quả m7.get của tháng (null nếu không đọc được); opts = {month, prices, priceAt}. Chỉ ĐỌC, dùng đúng hàm tính của các trang Phase 6. */
   function m7Pack(M, d, opts) {
     if (!d || d.ok === false) return null;
-    var hm = M.calcHm(d.hmcfg || { lines: [] }, d.nv || [], opts), sp = M.calcSp(d.spcfg || { lines: [] }, opts), pg = M.calcPg(Object.assign({}, M.DEFAULT_PG, d.pgcfg || {}), d.pg || []), vp = M.calcVp(d.vpcfg || M.DEFAULT_VP, d.vp || []);
+    var hm = M.calcHm(d.hmcfg || { lines: [] }, d.nv || [], opts), sp = M.calcSp(d.spcfg || { lines: [] }, opts), pg = M.calcPg(Object.assign({}, M.DEFAULT_PG, d.pgcfg || {}), d.pg || []), vp = M.calcVp(d.vpcfg || M.DEFAULT_VP, d.vp || []), sb = M.calcSb(d.sbcfg || M.DEFAULT_SB, d.sb || [], opts);
     var byV = M.groupHm(hm, "vung"), vv = M.groupBy(vp.rows.map(function (r) { return { vung: r.vung, value: r.value }; }), "vung", ["value"]);
+    var sbV = M.groupBy(sb.rows.map(function (r) { return { vung: r.vung, hm: r.hm }; }), "vung", ["hm"]);
     return {
+      sb: { has: (d.sb || []).length > 0, total: sb.total.hm, buoi: sb.total.buoi, dat: sb.total.dat, warnings: sb.warnings || [], byVung: sbV.map(function (x) { return { key: x.key || "(không vùng)", cur: x.hm }; }), byLine: sb.bySku.map(function (l) { return { key: ((l.loai === "tt" ? "Tập trung " : "Điểm bán ") + l.sku + " " + (l.name || "")).trim(), cur: l.value }; }) },
       hm: { has: (hm.lines || []).length > 0 && (hm.rows || []).length > 0, total: hm.total, warnings: hm.warnings || [], byVung: byV.map(function (x) { return { key: x.vung || "(không vùng)", cur: x.value }; }), byLine: (hm.lines || []).map(function (l) { return { key: (l.sku + " " + (l.name || "")).trim(), cur: l.value }; }) },
       sp: { has: (sp.lines || []).length > 0, total: sp.total, warnings: sp.warnings || [], byLine: (sp.lines || []).map(function (l) { return { key: (l.sku + " " + (l.name || "")).trim(), cur: l.value }; }) },
       pg: { has: (pg.rows || []).length > 0, total: pg.total.total, warnings: pg.warnings || [], parts: { vatDung: pg.total.vatDung, base: pg.total.base, kpi: pg.total.kpi }, byVung: M.groupBy(pg.rows.map(function (r) { return { vung: r.vung, t: r.total }; }), "vung", ["t"]).map(function (x) { return { key: x.key || "(không vùng)", cur: x.t }; }) },
@@ -147,7 +149,9 @@
     out.vp = !m7 ? { state: "missing", actual: null, notes: ["Chưa đọc được dữ liệu VPKM của tháng " + inp.month + " (cần quyền admin hoặc chưa kết nối)."], detail: null }
       : !m7.vp.has ? { state: "missing", actual: null, notes: ["Chưa tải BC 2.2 cho VPKM tháng " + inp.month + " (Shop sữa → VPKM cho KH)."].concat(warnNotes(m7.vp.warnings)), detail: null }
       : { state: "ok", actual: rnd(m7.vp.total), notes: warnNotes(m7.vp.warnings), drivers: [drv("Vùng", m7.vp.byVung), drv("Vật phẩm", m7.vp.byItem)], detail: { head: ["Vùng", "Thành tiền (đ)"], rows: m7.vp.byVung.map(function (x) { return [x.key, rnd(x.cur)]; }) } };
-    out.sampling = { state: "later", actual: null, notes: ["Ngân sách chương trình Sampling = kết quả chương trình Sampling; phần kết quả sẽ được bổ sung sau nên tạm chưa so sánh."], detail: null };
+    out.sampling = !m7 ? { state: "missing", actual: null, notes: ["Chưa đọc được dữ liệu Sampling của tháng " + inp.month + " (cần quyền admin hoặc chưa kết nối)."], detail: null }
+      : !(m7.sb && m7.sb.has) ? { state: "missing", actual: null, notes: ["Chưa tải Check-in và BC 2.2 cho chương trình Sampling tháng " + inp.month + " (menu Sampling)."].concat(warnNotes(m7.sb && m7.sb.warnings)), detail: null }
+      : { state: (m7.sb.warnings || []).some(function (w) { return /giá|Chưa chọn/i.test(w.msg); }) ? "partial" : "ok", actual: rnd(m7.sb.total), notes: ["Ngân sách Sampling = giá trị hàng mẫu của " + m7.sb.dat + " / " + m7.sb.buoi + " buổi đạt (có check-in đủ giờ và có doanh số BC 2.2)."].concat(warnNotes(m7.sb.warnings)), drivers: [drv("Vùng", m7.sb.byVung), drv("Sản phẩm", m7.sb.byLine)], detail: { head: ["Vùng", "Hàng mẫu (đ)"], rows: m7.sb.byVung.map(function (x) { return [x.key, rnd(x.cur)]; }) } };
     out.tb = tbGroup(inp.cttb && inp.cttb.rows, inp.cttb && inp.cttb.has, inp.prices, inp.cfg, inp.month, inp.priceAt);
     return out;
   }

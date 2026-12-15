@@ -197,6 +197,106 @@
   }
   var DEFAULT_PG = { base: 120000, high: 140000, areas: ["Hà Nội", "TP HCM", "Hồ Chí Minh", "TPHCM"], vatDung: 40000, kpiMin: 3, kpiRate: 5000 };
   var DEFAULT_VP = { nganh: "VẬT PHẨM KHUYẾN MÃI", groups: [{ ten: "Áo thun", tuKhoa: "ÁO THUN; ÁO", gia: 27000 }, { ten: "Balo", tuKhoa: "BALO; BA LÔ", gia: 56000 }, { ten: "Khay đá", tuKhoa: "KHAY", gia: 19600 }, { ten: "Túi Tote", tuKhoa: "TOTE", gia: 23700 }] };
-  var API = { MILK: MILK, ALLM: ALLM, dateIso: dateIso, dateVn: dateVn, pgThung: pgThung, norm: norm, monthOf: monthOf, parseStaffAoa: parseStaffAoa, parsePgAoa: parsePgAoa, parseSellOutAoa: parseSellOutAoa, calcHm: calcHm, groupHm: groupHm, calcSp: calcSp, calcPg: calcPg, calcVp: calcVp, groupBy: groupBy, DEFAULT_PG: DEFAULT_PG, DEFAULT_VP: DEFAULT_VP };
+  /* ---------- Chương trình Sampling (điểm bán / tập trung) ----------
+   * Buổi lấy từ file Check-in (điểm bán + ngày + giờ chụp đầu/cuối); hàng bán và doanh số lấy từ BC 2.2 đúng KH + ngày.
+   * Buổi đạt = có check-in, đủ giờ tối thiểu và có doanh số. Ngân sách = giá trị hàng mẫu (cấu hình theo loại hình) của các buổi đạt. */
+  var DEFAULT_SB = { gioMin: 2, dsMin: 0, groups: [{ ten: "HTS", tuKhoa: "HTS" }, { ten: "Opao", tuKhoa: "OPAO" }, { ten: "Yogurt", tuKhoa: "YOGURT" }, { ten: "STC", tuKhoa: "STC; SUA TRAI CAY" }, { ten: "ADCA", tuKhoa: "ADCA" }, { ten: "Kem", tuKhoa: "KEM; FROZEN" }], dd: [], tt: [] };
+  function ckDate(v, month) {
+    if (v instanceof Date || (typeof v === "number" && v > 30000 && v < 80000)) return dateIso(v);
+    var s = str(v), m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);
+    if (!m) return dateIso(v);
+    var a = +m[1], b = +m[2], y = m[3], d, mo;
+    if (a > 12) { d = a; mo = b; } else if (b > 12) { mo = a; d = b; }
+    else if (month && y + "-" + ("0" + a).slice(-2) === month && y + "-" + ("0" + b).slice(-2) !== month) { mo = a; d = b; }
+    else if (month && y + "-" + ("0" + b).slice(-2) === month) { d = a; mo = b; }
+    else { mo = a; d = b; }
+    return y + "-" + ("0" + mo).slice(-2) + "-" + ("0" + d).slice(-2);
+  }
+  function ckTime(v) {
+    if (typeof v === "number") { var f = v % 1; return f > 0 || v === 0 ? Math.round(f * 86400) : NaN; }
+    if (v instanceof Date) return v.getHours() * 3600 + v.getMinutes() * 60 + v.getSeconds();
+    var m = str(v).match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AP]M)?/i); if (!m) return NaN;
+    var h = +m[1]; if (m[4]) { var pm = /p/i.test(m[4]); if (pm && h < 12) h += 12; if (!pm && h === 12) h = 0; }
+    return h * 3600 + +m[2] * 60 + (+m[3] || 0);
+  }
+  function hhmm(sec) { var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60); return ("0" + h).slice(-2) + ":" + ("0" + m).slice(-2); }
+  function isKhCode(s) { return !!s && !/\s/.test(s) && /\d{3,}/.test(s); }
+  /** File Check-in (form Google): mỗi dòng 1 ảnh; gộp theo (điểm bán, ngày chụp): giờ vào = ảnh sớm nhất, giờ ra = ảnh muộn nhất. */
+  function parseCheckinAoa(aoa, month) {
+    var hi = headerRow(aoa, function (h) { return col(h, ["NGAY CHUP"]) >= 0 && col(h, ["GIO CHUP"]) >= 0; });
+    if (hi < 0) return { rows: [], errors: [{ line: 0, msg: "Không tìm thấy cột Ngày chụp / Giờ chụp (file Check-in)." }], ignored: 0 };
+    var raw = aoa[hi], h = raw.map(norm);
+    var c = { ngay: col(h, ["NGAY CHUP"]), gio: col(h, ["GIO CHUP"]), diem: col(h, ["MA SO DIEM BAN", "MA DIEM BAN"]), ten: col(h, ["TEN DIEM BAN"]), mien: col(h, ["CHON MIEN"]), pss: col(h, ["HO TEN PSS", "PSS QUAN LY"]) };
+    var nppCols = []; h.forEach(function (x, j) { if (x.indexOf("CHON NPP") >= 0 || (x.indexOf("NPP") >= 0 && x.indexOf("KHU VUC") >= 0)) nppCols.push(j); });
+    if (c.diem < 0 && c.ten < 0) return { rows: [], errors: [{ line: 0, msg: "Thiếu cột Mã số điểm bán / Tên điểm bán." }], ignored: 0 };
+    var errors = [], agg = {}, order = [], ignored = 0;
+    for (var i = hi + 1; i < aoa.length; i++) {
+      var r = aoa[i] || [], diem = c.diem >= 0 ? str(r[c.diem]) : "", ten = c.ten >= 0 ? str(r[c.ten]) : "";
+      if (!diem && !ten) continue;
+      var ng = ckDate(r[c.ngay], month); if (!/^\d{4}-\d{2}-\d{2}$/.test(ng)) { errors.push({ line: i + 1, msg: "Ngày chụp không hợp lệ (" + str(r[c.ngay]) + ")." }); continue; }
+      if (month && ng.slice(0, 7) !== month) { ignored++; continue; }
+      var t = ckTime(r[c.gio]); if (isNaN(t)) { errors.push({ line: i + 1, msg: "Giờ chụp không hợp lệ (" + str(r[c.gio]) + ")." }); continue; }
+      var k = ng + "|" + norm(diem || ten), o = agg[k];
+      if (!o) {
+        var nv = "", vung = ""; for (var q = 0; q < nppCols.length; q++) { var cell = str(r[nppCols[q]]); if (cell) { nv = cell; vung = str(raw[nppCols[q]]).replace(/^.*?ch[oọ]n\s*npp/i, "").replace(/^[\s:\-]+/, "").trim(); break; } }
+        var p = nv.split(/\s+-\s+/), npp = p[0] || "", nppTen = p.slice(1).join(" - ");
+        o = agg[k] = { ngay: ng, loai: isKhCode(diem) ? "dd" : "tt", diem: diem, diemTen: ten, mien: c.mien >= 0 ? str(r[c.mien]) : "", vung: vung, npp: npp, nppTen: nppTen, pss: c.pss >= 0 ? str(r[c.pss]) : "", _a: t, _b: t, ci: 1, k22: 0, ds: 0, g: {} }; order.push(k);
+      }
+      if (t < o._a) o._a = t; if (t > o._b) o._b = t;
+    }
+    var rows = order.map(function (k) { var o = agg[k]; o.vao = hhmm(o._a); o.ra = hhmm(o._b); o.gio = r2((o._b - o._a) / 3600); delete o._a; delete o._b; return o; });
+    if (!rows.length && !errors.length) errors.push({ line: 0, msg: "Không có buổi nào thuộc tháng " + month + "." });
+    return { rows: rows, errors: errors, ignored: ignored };
+  }
+  /** BC 2.2: cộng Doanh Số và Số Lượng Thùng (Hàng Bán + KH Trả Hàng Bán — trả hàng đã là số âm) theo (Mã KH, ngày) và nhóm sản phẩm (từ khóa). */
+  function parseSampling22(aoa, groups, wanted) {
+    var hi = headerRow(aoa, function (h) { return col(h, ["LOAI HANG"], true) >= 0 && col(h, ["NGAY DAT HANG"], true) >= 0 && col(h, ["DOANH SO"], true) >= 0; });
+    if (hi < 0) return { sales: {}, errors: [{ line: 0, msg: "Không tìm thấy cột Ngày Đặt Hàng / Loại Hàng / Doanh Số (BC 2.2)." }], extra: 0 };
+    var h = aoa[hi].map(norm), c = { ngay: col(h, ["NGAY DAT HANG"], true), kh: col(h, ["MA KH"], true), kenh: col(h, ["TEN KENH KH"], true), sku: col(h, ["MA SAN PHAM"], true), ten: col(h, ["TEN SAN PHAM"], true), nganh: col(h, ["NGANH HANG"], true), nhom: col(h, ["NHOM HANG"], true), loai: col(h, ["LOAI HANG"], true), thung: col(h, ["SO LUONG THUNG"], true), ds: col(h, ["DOANH SO"], true) };
+    if (c.kh < 0) c.kh = col(h, ["TNL"], true);
+    if (c.kh < 0) return { sales: {}, errors: [{ line: 0, msg: "Thiếu cột Mã KH (BC 2.2)." }], extra: 0 };
+    var gs = (groups || []).map(function (g) { return { ten: g.ten, kw: String(g.tuKhoa || "").split(/[;,]/).map(norm).filter(Boolean) }; });
+    var sales = {}, errors = [], extraKeys = {};
+    for (var i = hi + 1; i < aoa.length; i++) {
+      var r = aoa[i] || [], loai = norm(r[c.loai]);
+      if (loai !== "HANG BAN" && loai !== "KH TRA HANG BAN") continue;
+      var kh = str(r[c.kh]); if (!kh) continue;
+      var ng = dateIso(r[c.ngay]), k = norm(kh) + "|" + ng, isS = c.kenh >= 0 && norm(r[c.kenh]) === "SAMPLING";
+      if (wanted && !wanted[k]) { if (isS) extraKeys[k] = 1; continue; }
+      var ds = num(r[c.ds]), th = c.thung >= 0 ? num(r[c.thung]) : 0;
+      if (isNaN(ds)) { errors.push({ line: i + 1, msg: "Doanh số không hợp lệ." }); continue; } if (isNaN(th)) th = 0;
+      var o = sales[k] || (sales[k] = { ds: 0, g: {} }); o.ds = r4(o.ds + ds);
+      var txt = norm((c.ten >= 0 ? r[c.ten] : "") + " " + (c.nhom >= 0 ? r[c.nhom] : "") + " " + (c.nganh >= 0 ? r[c.nganh] : "")), gname = "Khác";
+      for (var q = 0; q < gs.length; q++) if (gs[q].kw.some(function (w) { return txt.indexOf(w) >= 0; })) { gname = gs[q].ten; break; }
+      o.g[gname] = r4((o.g[gname] || 0) + th);
+    }
+    return { sales: sales, errors: errors, extra: Object.keys(extraKeys).length };
+  }
+  /** Gắn hàng bán/doanh số BC 2.2 vào từng buổi theo (mã điểm bán, ngày). */
+  function attachSales(rows, sales) {
+    var n = 0;
+    rows.forEach(function (b) { var s = sales[norm(b.diem) + "|" + b.ngay]; if (s) { b.k22 = 1; b.ds = r2(s.ds); b.g = {}; Object.keys(s.g).forEach(function (t) { b.g[t] = r2(s.g[t]); }); n++; } else { b.k22 = 0; b.ds = 0; b.g = {}; } });
+    return n;
+  }
+  function calcSb(cfg, rows, opts) {
+    cfg = cfg || DEFAULT_SB; var gioMin = Number(cfg.gioMin) || 0, dsMin = Number(cfg.dsMin) || 0, warnings = [], miss = {}, bySku = {}, out = [];
+    var tot = { buoi: rows.length, dat: 0, ds: 0, hm: 0 };
+    ["dd", "tt"].forEach(function (t) { if (rows.some(function (b) { return b.loai === t; }) && !(cfg[t] || []).filter(function (l) { return l.sku; }).length) warnings.push({ level: "warn", msg: "Chưa chọn hàng mẫu cho loại hình " + (t === "dd" ? "Sampling điểm bán" : "Sampling tập trung") + ": giá trị hàng mẫu tính 0." }); });
+    rows.forEach(function (b) {
+      var why = !b.ci ? "Chưa check-in" : (b.gio < gioMin ? "Chưa đủ " + gioMin + " giờ" : (!b.k22 ? "Không có đơn trong BC 2.2" : (!(b.ds > dsMin) ? "Không có doanh số" : ""))), dat = !why, v = 0, o = {};
+      Object.keys(b).forEach(function (k) { o[k] = b[k]; });
+      if (dat) (cfg[b.loai] || []).filter(function (l) { return l.sku; }).forEach(function (l) {
+        var pr = unitPrice(opts, b.npp, l.sku, l.unit, opts.month), q = Number(l.sl) || 0, lv = 0;
+        if (pr.err) { var mk = (b.npp || "") + "|" + l.sku; if (!miss[mk]) { miss[mk] = 1; warnings.push({ level: "warn", msg: pr.err + "; giá trị tính 0." }); } } else lv = r4(q * pr.p);
+        v = r4(v + lv); var s = bySku[b.loai + "|" + l.sku] || (bySku[b.loai + "|" + l.sku] = { loai: b.loai, sku: l.sku, name: skuInfo(opts.prices || [], l.sku), unit: l.unit, qty: 0, value: 0 });
+        s.qty = r4(s.qty + q); s.value = r4(s.value + lv);
+      });
+      o.dat = dat ? 1 : 0; o.why = why; o.hm = r2(v); o.hmv = v; out.push(o);
+      if (dat) tot.dat++; tot.ds = r4(tot.ds + (b.ds || 0)); tot.hm = r4(tot.hm + v);
+    });
+    tot.ds = r2(tot.ds); tot.hm = r2(tot.hm);
+    return { rows: out, total: tot, bySku: Object.keys(bySku).map(function (k) { var s = bySku[k]; s.value = r2(s.value); return s; }), warnings: warnings };
+  }
+  var API = { MILK: MILK, ALLM: ALLM, dateIso: dateIso, dateVn: dateVn, pgThung: pgThung, norm: norm, monthOf: monthOf, parseStaffAoa: parseStaffAoa, parsePgAoa: parsePgAoa, parseSellOutAoa: parseSellOutAoa, calcHm: calcHm, groupHm: groupHm, calcSp: calcSp, calcPg: calcPg, calcVp: calcVp, groupBy: groupBy, DEFAULT_PG: DEFAULT_PG, DEFAULT_SB: DEFAULT_SB, ckDate: ckDate, ckTime: ckTime, parseCheckinAoa: parseCheckinAoa, parseSampling22: parseSampling22, attachSales: attachSales, calcSb: calcSb, DEFAULT_VP: DEFAULT_VP };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.M7CALC = API;
 })(typeof window !== "undefined" ? window : this);
