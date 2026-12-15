@@ -254,7 +254,8 @@
     ready: function () { return S.ns && S.loadedPin === pin() ? Promise.resolve(true) : loadAll(false).then(function () { return !!S.ns; }, function () { return false; }); },
     months: function () { return (S.months || []).slice().sort(); },
     month: function (m) { return computeMonth(m).then(function (c) { return { month: m, groups: C.withBudget(c.res, budgetsOf(m)), suaCk: c.suaCk, hasOld: c.hasOld }; }); },
-    restore: function (m) { return ensureOld(m); }
+    restore: function (m) { return ensureOld(m); },
+    clear: function () { S.cache = {}; GC = {}; }
   };
   function show() { sec.hidden = false; if (!S.ns || S.loadedPin !== pin()) loadAll(false); else render(); }
   function hide() { sec.hidden = true; if (dlg.open) dlg.close(); }

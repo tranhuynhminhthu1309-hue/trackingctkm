@@ -1,75 +1,102 @@
-/* ===== M9 · Lũy kế các tháng · Tỷ trọng nhóm hàng · Tỷ lệ CTKM (khối dùng chung cuối các tab) =====
+/* ===== M9 · Biểu đồ lũy kế các tháng · Tỷ trọng nhóm hàng · Tỷ lệ CTKM (đầu mỗi tab) =====
  * Chỉ ĐỌC kết quả từng tháng do m6-budget.js (M6X) tính; không đổi công thức. Chỉ admin (ngân sách duyệt là số nhạy cảm).
- * Tải sau m6-budget.js, trước m5-nav.js. Logic thuần ở m9-calc.js (M9CALC). */
+ * Tải sau m6-budget.js, trước m5-nav.js. Tính thuần: m9-calc.js; vẽ biểu đồ: m9-charts.js. */
 (function () {
   "use strict";
-  if (typeof document === "undefined" || !window.M9CALC) return;
-  var Cc = window.M9CALC, main = document.querySelector("main") || document.body;
+  if (typeof document === "undefined" || !window.M9CALC || !window.M9CHARTS) return;
+  var Cc = window.M9CALC, Ch = window.M9CHARTS, main = document.querySelector("main") || document.body;
   var q = function (s, r) { return (r || document).querySelector(s); };
   var E = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var nf = function (n) { return n === null || n === undefined ? "–" : Math.round(Number(n)).toLocaleString("vi-VN"); };
-  var pc = function (x) { return x === null || x === undefined ? "–" : (Math.round(x * 1000) / 10).toLocaleString("vi-VN") + "%"; };
-  var S = { scope: "", from: "", to: "", busy: "", err: "", data: null, months: [], ok: null };
+  var pc = Ch.pct;
+  var S = { scope: "", from: "", to: "", busy: "", err: "", raw: {}, months: [], open: true, tbl: false, running: false, at: null };
   var css = document.createElement("style");
-  css.textContent = "#m9{margin-top:14px}#m9 .fl{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:8px 0}#m9 .fl label{display:block;font-size:12.5px;color:var(--mute)}#m9 select{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}" +
-    "#m9 .kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:10px 0}#m9 .kp .k{border:1px solid var(--line);border-radius:10px;padding:10px 12px}#m9 .kp .k span{display:block;font-size:12.5px;color:var(--mute)}#m9 .kp .k b{font-size:18px}#m9 .kp .k small{display:block;color:var(--mute);font-size:12px}" +
-    "#m9 .tw{overflow-x:auto}#m9 table.kt th.n,#m9 table.kt td.n{text-align:right;white-space:nowrap}#m9 .mt{height:6px;border-radius:3px;background:var(--line);margin-top:3px;min-width:80px;overflow:hidden}#m9 .mt i{display:block;height:100%;background:var(--acc)}#m9 .mt.c i{background:#a35b00}#m9 .nt{font-size:12.5px;color:var(--mute);margin:3px 0}#m9 h4{margin:14px 0 4px}";
+  var tok = "--s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--s4:#eda100;--s5:#e87ba4;--s6:#008300;--s7:#6250d6;--s8:#e34948;--so:#9aa5a0", tokD = "--s1:#3987e5;--s2:#d95926;--s3:#199e70;--s4:#c98500;--s5:#d55181;--s6:#0ca30c;--s7:#9085e9;--s8:#e66767;--so:#6b7a74";
+  var ser = ""; for (var i = 1; i <= 8; i++) ser += "#m9 .bar.s" + i + "{fill:var(--s" + i + ")}#m9 .ln.s" + i + "{stroke:var(--s" + i + ")}#m9 .pt.s" + i + "{fill:var(--s" + i + ")}#m9 .seg.s" + i + "{stroke:var(--s" + i + ")}#m9 .dot.s" + i + "{background:var(--s" + i + ")}";
+  css.textContent = "#m9{" + tok + "}@media (prefers-color-scheme:dark){:root:not([data-theme=\"light\"]) #m9{" + tokD + "}}:root[data-theme=\"dark\"] #m9{" + tokD + "}" + ser +
+    "#m9 .seg.so{stroke:var(--so)}#m9 .dot.so{background:var(--so)}#m9{margin:0 0 12px}#m9 details.top>summary{cursor:pointer;font-weight:600;list-style:none;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}#m9 details.top>summary::-webkit-details-marker{display:none}" +
+    "#m9 .ctl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-weight:400;font-size:12.5px;color:var(--mute)}#m9 select{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}#m9 button{font:inherit;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer}" +
+    "#m9 .kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:10px 0}#m9 .kp .k{border:1px solid var(--line);border-radius:10px;padding:8px 10px}#m9 .kp .k span{display:block;font-size:12px;color:var(--mute)}#m9 .kp .k b{font-size:17px}#m9 .kp .k small{display:block;color:var(--mute);font-size:11.5px}" +
+    "#m9 .cg{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:10px}#m9 .cc{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card);min-width:0}#m9 .cc h4{margin:0 0 6px;font-size:13.5px}#m9 .ch{width:100%;height:auto;display:block}" +
+    "#m9 .gl{stroke:var(--line);stroke-width:1}#m9 .ax{fill:var(--mute);font-size:11px}#m9 .vl{fill:var(--ink);font-size:11px;font-weight:600}#m9 .ln{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#m9 .pt{stroke:var(--card);stroke-width:2}#m9 .seg{fill:none;stroke-width:26}" +
+    "#m9 .lgd span{display:inline-flex;align-items:center}#m9 .lgd{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--mute);margin-top:4px}#m9 .lgd i,#m9 .lg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:middle}" +
+    "#m9 .dn{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center}#m9 .dnsvg{width:150px;height:150px;flex:none}#m9 .ctr1{fill:var(--ink);font-size:15px;font-weight:700}#m9 .ctr2{fill:var(--mute);font-size:10px}#m9 .lg{list-style:none;margin:0;padding:0;flex:1;min-width:150px}#m9 .lg li{display:flex;align-items:center;gap:6px;padding:3px 0;font-size:12.5px}#m9 .lg .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#m9 .lg .dot{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none}#m9 .pl{border:1px solid var(--line);border-radius:8px;padding:1px 8px;font-weight:600}" +
+    "#m9 .hb .hr{display:grid;grid-template-columns:minmax(70px,32%) 1fr auto;gap:8px;align-items:center;padding:3px 0;font-size:12.5px}#m9 .hk{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#m9 .ht{height:8px;border-radius:4px;background:var(--line);overflow:hidden}#m9 .ht i{display:block;height:100%;background:var(--s1);border-radius:4px}#m9 .hv small{color:var(--mute);font-weight:400}" +
+    "#m9 .tw{overflow-x:auto}#m9 table.kt th.n,#m9 table.kt td.n{text-align:right;white-space:nowrap}#m9 .nt{font-size:12.5px;color:var(--mute);margin:3px 0}#m9 .empty{color:var(--mute);font-size:12.5px;padding:18px 0;text-align:center}#m9 details.tb{margin-top:10px}#m9 details.tb>summary{cursor:pointer;color:var(--mute);font-size:12.5px}";
+  css.textContent += "@media(min-width:641px){#m5{position:sticky;top:0;z-index:30;background:var(--bg);padding:6px 0 4px;margin:0 0 8px}}table.kt{font-variant-numeric:tabular-nums}table.kt tbody tr:hover td{background:color-mix(in srgb,var(--acc) 7%,transparent)}.card{box-shadow:0 1px 2px rgba(0,0,0,.04)}";
   document.head.appendChild(css);
-  var sec = document.createElement("section"); sec.id = "m9"; sec.hidden = true; main.appendChild(sec);
+  var sec = document.createElement("section"); sec.id = "m9"; sec.hidden = true; main.insertBefore(sec, main.firstChild);
 
-  function bar(v, mx, cls) { return '<div class="mt ' + (cls || "") + '"><i style="width:' + (mx > 0 && v > 0 ? Math.min(100, Math.round(v / mx * 100)) : 0) + '%"></i></div>'; }
+  function card(title, body, legend) { return '<div class="cc"><h4>' + E(title) + "</h4>" + body + (legend || "") + "</div>"; }
+  function lgd(a) { return '<div class="lgd">' + a.map(function (x) { return '<span><i class="bar ' + x[1] + '" style="background:var(--' + x[1] + ')"></i>' + E(x[0]) + "</span>"; }).join("") + "</div>"; }
+  function charts(r, sc) {
+    var rows = r.rows, months = rows.map(function (x) { return x.month; }), c = "";
+    c += card("Thực chi theo tháng", Ch.bars(rows.map(function (x) { return { month: x.month, budget: x.budget, actual: x.actual, missing: x.actual === undefined }; })), lgd([["Ngân sách duyệt", "s2"], ["Thực chi", "s1"]]));
+    c += card("Lũy kế thực chi so với ngân sách", Ch.lines([{ name: "Lũy kế ngân sách", cls: "s2", dash: true, pts: rows.map(function (x) { return { v: x.actual === undefined ? null : x.cumBudget || null }; }) }, { name: "Lũy kế thực chi", cls: "s1", pts: rows.map(function (x) { return { v: x.actual === undefined ? null : x.cumActual }; }) }], months, Ch.short, false), lgd([["Lũy kế ngân sách", "s2"], ["Lũy kế thực chi", "s1"]]));
+    if (rows.some(function (x) { return x.rDs !== null && x.rDs !== undefined; })) c += card("Chi phí / Doanh số theo tháng", Ch.lines([{ name: "Chi phí / Doanh số", cls: "s3", pts: rows.map(function (x) { return { v: x.rDs === undefined ? null : x.rDs }; }) }, { name: "Lũy kế", cls: "s2", dash: true, pts: rows.map(function (x) { return { v: x.cumRDs === undefined ? null : x.cumRDs }; }) }], months, Ch.pct, true), lgd([["Tháng", "s3"], ["Lũy kế", "s2"]]));
+    if (sc.mix === false) c += card("Tỷ trọng thực chi theo nhóm ngân sách (lũy kế)", Ch.donut(r.byGroup.map(function (g) { return { key: g.n.replace(/^Chương trình /, ""), v: g.actual }; }).filter(function (x) { return x.v > 0; }).sort(function (a, b) { return b.v - a.v; }), "đ", "thực chi") || '<div class="empty">Chưa có số liệu.</div>');
+    else {
+      c += card(r.mixUnit === "đ" ? "Doanh số theo nhóm hàng (lũy kế)" : "Sản lượng theo nhóm hàng (lũy kế)", Ch.donut(r.mixDsList, r.mixUnit, r.mixUnit === "đ" ? "doanh số" : "") || '<div class="empty">Chưa có số liệu theo nhóm hàng (tháng chưa tải đủ dữ liệu nguồn).</div>');
+      if (r.mixCostList.length) c += card("Chi phí theo nhóm hàng (lũy kế)", Ch.donut(r.mixCostList, "đ", "chi phí"));
+    }
+    if (r.byVung.length) c += card("Thực chi theo vùng (lũy kế)", Ch.hbars(r.byVung, 10, Ch.short));
+    return '<div class="cg">' + c + "</div>";
+  }
+  function tables(r) {
+    var mx = Math.max.apply(null, r.rows.map(function (x) { return x.actual || 0; }).concat([0]));
+    var h = '<div class="tw"><table class="kt"><thead><tr><th>Tháng</th><th class="n">Ngân sách (đ)</th><th class="n">Thực chi (đ)</th><th class="n">Thực chi / NS</th><th class="n">Lũy kế NS (đ)</th><th class="n">Lũy kế thực chi (đ)</th><th class="n">Lũy kế / NS</th><th class="n">Doanh số (đ)</th><th class="n">Chi phí / DS</th><th class="n">Lũy kế CP / DS</th></tr></thead><tbody>' +
+      r.rows.map(function (x) { return "<tr><td>" + E(x.month) + (x.note ? '<div class="nt">' + E(x.note) + "</div>" : "") + '</td><td class="n">' + nf(x.budget) + '</td><td class="n">' + nf(x.actual) + '</td><td class="n">' + pc(x.use) + '</td><td class="n">' + nf(x.cumBudget) + '</td><td class="n">' + nf(x.cumActual) + '</td><td class="n">' + pc(x.cumUse) + '</td><td class="n">' + nf(x.ds) + '</td><td class="n">' + pc(x.rDs) + '</td><td class="n">' + pc(x.cumRDs) + "</td></tr>"; }).join("") + "</tbody></table></div>";
+    if (r.byGroup.length > 1) h += '<div class="tw" style="margin-top:8px"><table class="kt"><thead><tr><th>Nhóm ngân sách</th><th class="n">Ngân sách (đ)</th><th class="n">Thực chi (đ)</th><th class="n">Thực chi / NS</th><th class="n">Tỷ trọng thực chi</th></tr></thead><tbody>' + r.byGroup.map(function (g) { return "<tr><td>" + E(g.n) + '</td><td class="n">' + nf(g.budget) + '</td><td class="n">' + nf(g.actual) + '</td><td class="n">' + pc(g.use) + '</td><td class="n">' + pc(g.share) + "</td></tr>"; }).join("") + "</tbody></table></div>";
+    if (r.mix.length) h += '<div class="tw" style="margin-top:8px"><table class="kt"><thead><tr><th>Nhóm hàng</th><th class="n">Doanh số / sản lượng (' + E(r.mixUnit) + ')</th><th class="n">Tỷ trọng</th><th class="n">Chi phí (đ)</th><th class="n">Tỷ trọng chi phí</th><th class="n">CP / DS</th></tr></thead><tbody>' + r.mix.map(function (g) { return "<tr><td>" + E(g.key) + '</td><td class="n">' + nf(g.ds) + '</td><td class="n">' + pc(g.dsShare) + '</td><td class="n">' + nf(g.cost) + '</td><td class="n">' + pc(g.costShare) + '</td><td class="n">' + pc(g.ratio) + "</td></tr>"; }).join("") + "</tbody></table></div>";
+    return h;
+  }
   function render() {
     var sc = Cc.SCOPES[S.scope]; if (!sc) { sec.hidden = true; return; }
-    var h = '<details class="card" id="m9d"' + (S.open ? " open" : "") + '><summary><b>Lũy kế các tháng · Tỷ trọng nhóm hàng · Tỷ lệ CTKM — ' + E(sc.t) + "</b></summary>";
+    var key = S.from + "|" + S.to, out = S.raw[key], r = out ? Cc.build(S.scope, out) : null;
     var opt = function (v) { return S.months.map(function (m) { return '<option' + (m === v ? " selected" : "") + ">" + m + "</option>"; }).join(""); };
-    h += '<div class="fl"><label>Từ tháng<br><select id="m9f">' + opt(S.from) + '</select></label><label>Đến tháng<br><select id="m9t">' + opt(S.to) + '</select></label><button id="m9go" class="pri">Tính lũy kế</button>' + (S.data ? '<button id="m9x">⬇ Xuất Excel</button>' : "") + "</div>";
+    var h = '<details class="card top" id="m9d"' + (S.open ? " open" : "") + '><summary><span>Biểu đồ lũy kế — ' + E(sc.t) + '</span><span class="ctl">Từ <select id="m9f">' + opt(S.from) + '</select> đến <select id="m9t">' + opt(S.to) + '</select> <button id="m9go" title="Đọc lại số liệu các tháng">↻ Tải lại</button>' + (r ? '<button id="m9x">⬇ Excel</button>' : "") + "</span></summary>";
     if (S.busy) h += '<p class="nt">' + E(S.busy) + "</p>"; if (S.err) h += '<div class="warn">' + E(S.err) + "</div>";
-    if (!S.data) h += '<p class="nt">Bấm “Tính lũy kế” để đọc số từng tháng (mặc định từ T10/2026 đến tháng mới nhất có dữ liệu). Khi tính, màn hình số suất cũ tạm nạp từng tháng rồi tự trả về tháng đang xem.</p>';
-    else {
-      var d = S.data, r = d.res;
+    if (r) {
       h += '<div class="kp"><div class="k"><span>Thực chi lũy kế</span><b>' + nf(r.cumActual) + ' đ</b><small>' + r.nMonths + " tháng có số liệu</small></div>" +
         '<div class="k"><span>Ngân sách duyệt lũy kế</span><b>' + nf(r.cumBudget) + ' đ</b><small>các tháng đã có ngân sách</small></div>' +
-        '<div class="k"><span>Tỷ lệ 1 · Thực chi / Ngân sách</span><b>' + pc(r.rUse) + '</b><small>chỉ cộng tháng có đủ cả hai số</small></div>' +
-        '<div class="k"><span>Tỷ lệ 2 · Chi phí / Doanh số</span><b>' + pc(r.rDs) + '</b><small>' + (r.rDs === null ? "chưa có doanh số làm cơ sở" : "doanh số " + nf(r.dsSum) + " đ") + "</small></div>" +
-        '<div class="k"><span>Tỷ lệ 3 · KH (buổi) đạt / tham gia</span><b>' + pc(r.rKh) + '</b><small>' + (r.rKh === null ? "chương trình này chưa có số KH tham gia" : nf(r.khDat) + " / " + nf(r.khTong)) + "</small></div></div>";
-      var mx = Math.max.apply(null, r.rows.map(function (x) { return x.actual || 0; }).concat([0])), mb = Math.max.apply(null, r.rows.map(function (x) { return x.budget || 0; }).concat([0])), mm = Math.max(mx, mb);
-      h += '<h4>Theo tháng và lũy kế</h4><div class="tw"><table class="kt"><thead><tr><th>Tháng</th><th class="n">Ngân sách (đ)</th><th class="n">Thực chi (đ)</th><th class="n">Thực chi / NS</th><th class="n">Lũy kế NS (đ)</th><th class="n">Lũy kế thực chi (đ)</th><th class="n">Lũy kế / NS</th><th class="n">Doanh số (đ)</th><th class="n">Chi phí / DS</th><th class="n">Lũy kế CP / DS</th></tr></thead><tbody>' +
-        r.rows.map(function (x) { return "<tr><td>" + E(x.month) + (x.note ? '<div class="nt">' + E(x.note) + "</div>" : "") + '</td><td class="n">' + nf(x.budget) + '</td><td class="n">' + nf(x.actual) + bar(x.actual, mm) + '</td><td class="n">' + pc(x.use) + '</td><td class="n">' + nf(x.cumBudget) + '</td><td class="n">' + nf(x.cumActual) + bar(x.cumActual, r.cumActual || 0, "c") + '</td><td class="n">' + pc(x.cumUse) + '</td><td class="n">' + nf(x.ds) + '</td><td class="n">' + pc(x.rDs) + '</td><td class="n">' + pc(x.cumRDs) + "</td></tr>"; }).join("") + "</tbody></table></div>";
-      if (r.byGroup.length > 1) h += '<h4>Tỷ trọng theo nhóm ngân sách (lũy kế)</h4><div class="tw"><table class="kt"><thead><tr><th>Nhóm</th><th class="n">Ngân sách (đ)</th><th class="n">Thực chi (đ)</th><th class="n">Thực chi / NS</th><th class="n">Tỷ trọng thực chi</th></tr></thead><tbody>' + r.byGroup.map(function (g) { return "<tr><td>" + E(g.n) + '</td><td class="n">' + nf(g.budget) + '</td><td class="n">' + nf(g.actual) + '</td><td class="n">' + pc(g.use) + '</td><td class="n">' + pc(g.share) + bar(g.share, 1) + "</td></tr>"; }).join("") + "</tbody></table></div>";
-      if (r.mix.length) h += '<h4>Tỷ trọng nhóm hàng (lũy kế)</h4><div class="tw"><table class="kt"><thead><tr><th>Nhóm hàng</th><th class="n">Doanh số / sản lượng (' + E(r.mixUnit) + ')</th><th class="n">Tỷ trọng</th><th class="n">Chi phí (đ)</th><th class="n">Tỷ trọng chi phí</th><th class="n">CP / DS</th></tr></thead><tbody>' + r.mix.map(function (g) { return "<tr><td>" + E(g.key) + '</td><td class="n">' + nf(g.ds) + '</td><td class="n">' + pc(g.dsShare) + bar(g.dsShare, 1) + '</td><td class="n">' + nf(g.cost) + '</td><td class="n">' + pc(g.costShare) + '</td><td class="n">' + pc(g.ratio) + "</td></tr>"; }).join("") + "</tbody></table></div>";
-      else h += '<p class="nt">Chưa có số liệu theo nhóm hàng cho chương trình này (hoặc tháng chưa tải đủ dữ liệu nguồn).</p>';
-      h += '<p class="nt">' + sc.note + "</p>" + (r.missing.length ? '<div class="warn">Tháng chưa có số liệu (không cộng vào lũy kế): ' + E(r.missing.join(", ")) + ".</div>" : "");
-    }
+        '<div class="k"><span>Thực chi / Ngân sách</span><b>' + pc(r.rUse) + '</b><small>tháng có đủ cả hai số</small></div>' +
+        '<div class="k"><span>Chi phí / Doanh số</span><b>' + pc(r.rDs) + '</b><small>' + (r.rDs === null ? "chưa có doanh số cơ sở" : "DS " + Ch.short(r.dsSum) + " đ") + "</small></div>" +
+        '<div class="k"><span>KH (buổi) đạt / tham gia</span><b>' + pc(r.rKh) + '</b><small>' + (r.rKh === null ? "chưa có số KH tham gia" : nf(r.khDat) + " / " + nf(r.khTong)) + "</small></div></div>";
+      h += charts(r, sc) + '<details class="tb" id="m9tb"' + (S.tbl ? " open" : "") + "><summary>Bảng số liệu chi tiết</summary>" + tables(r) + "</details><p class=\"nt\">" + sc.note + "</p>" + (r.missing.length ? '<div class="nt">Tháng chưa có số liệu (không cộng vào lũy kế): ' + E(r.missing.join(", ")) + ".</div>" : "");
+    } else if (!S.busy) h += '<p class="empty">Đang chuẩn bị số liệu...</p>';
     sec.innerHTML = h + "</details>"; sec.hidden = false;
   }
-  function run() {
-    if (!window.M6X) return; var from = S.from, to = S.to; if (from > to) { S.err = "Tháng bắt đầu phải trước hoặc bằng tháng kết thúc."; render(); return; }
-    var ms = Cc.range(from, to), cm = typeof window.curMonth === "function" ? window.curMonth() : null, out = [], sc = S.scope; S.err = ""; S.busy = "Đang đọc số liệu..."; S.open = true; render();
-    var chain = Promise.resolve();
+  function run(force) {
+    if (!window.M6X || !S.scope) return; var from = S.from, to = S.to, key = from + "|" + to; if (from > to) { S.err = "Tháng bắt đầu phải trước hoặc bằng tháng kết thúc."; render(); return; }
+    if (S.raw[key] && !force) { S.err = ""; render(); return; }
+    if (S.running) { S.again = true; return; }
+    S.running = true; S.err = ""; if (force) { window.M6X.clear(); S.raw = {}; }
+    var ms = Cc.range(from, to), cm = typeof window.curMonth === "function" ? window.curMonth() : null, out = [], chain = Promise.resolve();
     ms.forEach(function (m) { chain = chain.then(function () { S.busy = "Đang đọc số liệu tháng " + m + "..."; render(); return window.M6X.month(m).then(function (r) { out.push(r); }, function () { out.push({ month: m, groups: null }); }); }); });
-    chain.then(function () { return cm ? window.M6X.restore(cm) : null; }).then(function () {
-      if (S.scope !== sc) return; S.busy = ""; S.data = { res: Cc.build(sc, out) }; render();
-    }).catch(function (e) { S.busy = ""; S.err = "Không tính được: " + e.message; render(); });
+    chain.then(function () { return cm ? window.M6X.restore(cm) : null; }).then(function () { S.raw[key] = out; S.at = new Date(); }).catch(function (e) { S.err = "Không tính được: " + e.message; }).then(function () {
+      S.busy = ""; S.running = false; render(); if (S.again) { S.again = false; run(false); }
+    });
   }
+  sec.addEventListener("toggle", function (e) { if (e.target.id === "m9d") S.open = e.target.open; else if (e.target.id === "m9tb") S.tbl = e.target.open; }, true);
+  sec.addEventListener("change", function (e) { if (e.target.id === "m9f") { S.from = e.target.value; S.pickF = true; run(false); } else if (e.target.id === "m9t") { S.to = e.target.value; S.pickT = true; run(false); } });
+  sec.addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; e.stopPropagation(); if (b.id === "m9go") { e.preventDefault(); run(true); } else if (b.id === "m9x") { e.preventDefault(); exportXl(); } });
   function exportXl() {
-    var r = S.data.res, sc = Cc.SCOPES[S.scope], wb = XLSX.utils.book_new(), add = function (n, a) { XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(a), n); };
+    var out = S.raw[S.from + "|" + S.to]; if (!out) return; var r = Cc.build(S.scope, out), wb = XLSX.utils.book_new(), add = function (n, a) { XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(a), n); };
     add("Theo tháng", [["Tháng", "Ngân sách", "Thực chi", "Thực chi/NS", "Lũy kế NS", "Lũy kế thực chi", "Lũy kế/NS", "Doanh số", "Chi phí/DS", "Lũy kế CP/DS"]].concat(r.rows.map(function (x) { return [x.month, x.budget, x.actual, x.use, x.cumBudget, x.cumActual, x.cumUse, x.ds, x.rDs, x.cumRDs]; })));
     add("Theo nhóm ngân sách", [["Nhóm", "Ngân sách", "Thực chi", "Thực chi/NS", "Tỷ trọng"]].concat(r.byGroup.map(function (g) { return [g.n, g.budget, g.actual, g.use, g.share]; })));
     add("Tỷ trọng nhóm hàng", [["Nhóm hàng", "Doanh số/SL (" + r.mixUnit + ")", "Tỷ trọng", "Chi phí", "Tỷ trọng CP", "CP/DS"]].concat(r.mix.map(function (g) { return [g.key, g.ds, g.dsShare, g.cost, g.costShare, g.ratio]; })));
     XLSX.writeFile(wb, "Luy-ke_" + S.scope + "_" + S.from + "_" + S.to + ".xlsx");
   }
-  sec.addEventListener("toggle", function (e) { if (e.target.id === "m9d") S.open = e.target.open; }, true);
-  sec.addEventListener("change", function (e) { if (e.target.id === "m9f") S.from = e.target.value; else if (e.target.id === "m9t") S.to = e.target.value; });
-  sec.addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; if (b.id === "m9go") run(); else if (b.id === "m9x") exportXl(); });
+  function place() { var n = q("#m5"); if (n && sec.previousElementSibling !== n) n.insertAdjacentElement("afterend", sec); }
   function show(scope) {
     if (!window.M6X || !Cc.SCOPES[scope]) { hide(); return; }
-    var changed = S.scope !== scope; S.scope = scope; if (changed) { S.data = null; S.err = ""; S.open = false; }
+    S.scope = scope; place();
     window.M6X.ready().then(function (ok) {
       if (S.scope !== scope) return; if (!ok) { sec.hidden = true; return; }
-      var ms = window.M6X.months(); S.months = ms.length ? ms : []; if (!S.months.length) { sec.hidden = true; return; }
-      var last = S.months[S.months.length - 1]; if (!S.to || S.months.indexOf(S.to) < 0) S.to = last;
-      if (!S.from || S.months.indexOf(S.from) < 0) S.from = S.months.indexOf("2026-10") >= 0 ? "2026-10" : S.months[0];
-      render();
+      var ms = window.M6X.months(); S.months = ms; if (!ms.length) { sec.hidden = true; return; }
+      var last = ms[ms.length - 1]; if (!S.pickT || ms.indexOf(S.to) < 0) S.to = last;
+      if (!S.pickF || ms.indexOf(S.from) < 0) S.from = ms.indexOf("2026-10") >= 0 ? "2026-10" : ms[0];
+      place(); render(); run(false);
     });
   }
   function hide() { S.scope = ""; sec.hidden = true; }

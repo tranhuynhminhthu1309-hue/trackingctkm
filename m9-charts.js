@@ -1,0 +1,68 @@
+/* ===== M9 · Biểu đồ SVG/HTML thuần (không thư viện): cột, đường, vành khuyên, thanh ngang. Trả về chuỗi HTML; màu theo biến --s1..--s8 (xem m9-trend.js). ===== */
+(function (root) {
+  "use strict";
+  var E = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  function vn(x, d) { return (Math.round(x * Math.pow(10, d)) / Math.pow(10, d)).toLocaleString("vi-VN"); }
+  /** Số tiền ngắn: 1,23 tỷ / 456 tr / 12.345 */
+  function short(n) { if (n === null || n === undefined || isNaN(n)) return "–"; var a = Math.abs(n); if (a >= 1e9) return vn(n / 1e9, 2) + " tỷ"; if (a >= 1e6) return vn(n / 1e6, 1) + " tr"; return vn(n, 0); }
+  function pct(x) { return x === null || x === undefined ? "–" : vn(x * 100, 1) + "%"; }
+  function mlabel(m) { return "T" + m.slice(5, 7) + "/" + m.slice(2, 4); }
+  function nice(mx) { if (!(mx > 0)) return 1; var p = Math.pow(10, Math.floor(Math.log(mx) / Math.LN10)), f = mx / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; }
+  var W = 420, H = 200, L = 44, R = 10, T = 20, B = 28, PW = W - L - R, PH = H - T - B;
+  function frame(ymax, ticks, labels, xs) {
+    var h = '<svg class="ch" viewBox="0 0 ' + W + " " + H + '" role="img" preserveAspectRatio="xMidYMid meet">';
+    for (var i = 0; i <= ticks; i++) { var v = ymax * i / ticks, y = T + PH - PH * i / ticks; h += '<line class="gl" x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '"/><text class="ax" x="' + (L - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + E(labels(v)) + "</text>"; }
+    xs.forEach(function (x) { h += '<text class="ax" x="' + x.x + '" y="' + (H - 8) + '" text-anchor="middle">' + E(x.t) + "</text>"; });
+    return h;
+  }
+  /** Cột đôi theo tháng: rows = [{month, budget, actual, missing}] */
+  function bars(rows) {
+    if (!rows.length) return "";
+    var mx = nice(Math.max.apply(null, rows.map(function (r) { return Math.max(r.budget || 0, r.actual || 0); }).concat([0]))), n = rows.length, slot = PW / n, bw = Math.min(26, slot / 2.6), xs = rows.map(function (r, i) { return { x: L + slot * (i + .5), t: mlabel(r.month) }; });
+    var h = frame(mx, 4, short, xs);
+    rows.forEach(function (r, i) {
+      var cx = xs[i].x;
+      if (r.missing) { h += '<text class="ax" x="' + cx + '" y="' + (T + PH - 6) + '" text-anchor="middle">chưa có</text>'; return; }
+      [[r.budget, "s2", cx - bw - 1, "Ngân sách"], [r.actual, "s1", cx + 1, "Thực chi"]].forEach(function (b) {
+        if (b[0] === null || b[0] === undefined) return; var hh = Math.max(1, PH * b[0] / mx), y = T + PH - hh, rr = Math.min(4, bw / 2, hh);
+        h += '<path class="bar ' + b[1] + '" d="M' + b[2] + " " + (T + PH) + "V" + (y + rr) + "Q" + b[2] + " " + y + " " + (b[2] + rr) + " " + y + "H" + (b[2] + bw - rr) + "Q" + (b[2] + bw) + " " + y + " " + (b[2] + bw) + " " + (y + rr) + "V" + (T + PH) + 'Z"><title>' + E(mlabel(r.month) + " · " + b[3] + ": " + vn(b[0], 0) + " đ") + "</title></path>";
+      });
+      if (r.actual !== null && r.actual !== undefined) h += '<text class="vl" x="' + (cx + 1 + bw / 2) + '" y="' + (T + PH - PH * r.actual / mx - 5) + '" text-anchor="middle">' + E(short(r.actual)) + "</text>";
+    });
+    return h + "</svg>";
+  }
+  /** Đường: series = [{name, cls, dash, pts:[{m, v}]}] ; fmt = định dạng nhãn; labelAll = ghi nhãn mọi điểm */
+  function lines(series, months, fmt, labelAll, ticksFmt) {
+    var vals = []; series.forEach(function (s) { s.pts.forEach(function (p) { if (p.v !== null && p.v !== undefined) vals.push(p.v); }); });
+    if (!vals.length) return "";
+    var mx = nice(Math.max.apply(null, vals.concat([0]))), n = months.length, slot = PW / n, xs = months.map(function (m, i) { return { x: L + slot * (i + .5), t: mlabel(m) }; }), h = frame(mx, 4, ticksFmt || fmt, xs);
+    series.forEach(function (s) {
+      var d = "", last = -1; s.pts.forEach(function (p, i) { if (p.v === null || p.v === undefined) return; var y = T + PH - PH * p.v / mx; d += (d && last === i - 1 ? "L" : "M") + xs[i].x + " " + y; last = i; });
+      h += '<path class="ln ' + s.cls + '"' + (s.dash ? ' stroke-dasharray="5 4"' : "") + ' d="' + d + '"/>';
+      s.pts.forEach(function (p, i) {
+        if (p.v === null || p.v === undefined) return; var y = T + PH - PH * p.v / mx, lastPt = true; for (var j = i + 1; j < s.pts.length; j++) if (s.pts[j].v !== null && s.pts[j].v !== undefined) lastPt = false;
+        h += '<circle class="pt ' + s.cls + '" cx="' + xs[i].x + '" cy="' + y + '" r="4"><title>' + E(s.name + " · " + mlabel(months[i]) + ": " + fmt(p.v)) + "</title></circle>";
+        if (labelAll || lastPt) h += '<text class="vl" x="' + xs[i].x + '" y="' + (y - 9) + '" text-anchor="middle">' + E(fmt(p.v)) + "</text>";
+      });
+    });
+    return h + "</svg>";
+  }
+  /** Vành khuyên + chú giải: items = [{key, v}] đã sắp giảm dần; tối đa 7 mục + "Khác" */
+  function donut(items, unit, centerLabel) {
+    var tot = 0; items.forEach(function (x) { tot += x.v; }); if (!(tot > 0)) return "";
+    var top = items.slice(0, 7), rest = items.slice(7).reduce(function (s, x) { return s + x.v; }, 0); if (rest > 0) top.push({ key: "Khác", v: rest, other: true });
+    var r = 60, C = 2 * Math.PI * r, off = 0, h = '<div class="dn"><svg class="dnsvg" viewBox="0 0 160 160" role="img"><g transform="rotate(-90 80 80)">';
+    top.forEach(function (x, i) { var len = C * x.v / tot, gap = top.length > 1 ? Math.min(2, len / 3) : 0; h += '<circle class="seg ' + (x.other ? "so" : "s" + (i + 1)) + '" cx="80" cy="80" r="' + r + '" stroke-dasharray="' + Math.max(0, len - gap) + " " + (C - Math.max(0, len - gap)) + '" stroke-dashoffset="' + (-off) + '"><title>' + E(x.key + ": " + pct(x.v / tot)) + "</title></circle>"; off += len; });
+    h += '</g><text class="ctr1" x="80" y="78" text-anchor="middle">' + E(unit === "đ" ? short(tot) : vn(tot, 0)) + '</text><text class="ctr2" x="80" y="95" text-anchor="middle">' + E(centerLabel || (unit === "đ" ? "" : unit)) + "</text></svg><ul class=\"lg\">";
+    top.forEach(function (x, i) { h += '<li><i class="dot ' + (x.other ? "so" : "s" + (i + 1)) + '"></i><span class="nm">' + E(x.key) + '</span><b class="pl">' + pct(x.v / tot) + "</b></li>"; });
+    return h + "</ul></div>";
+  }
+  /** Thanh ngang (HTML): items = [{key, v}] ; max mục = n */
+  function hbars(items, n, fmt) {
+    var it = items.filter(function (x) { return x.v > 0; }).slice(0, n || 10); if (!it.length) return "";
+    var mx = it[0].v, tot = 0; items.forEach(function (x) { if (x.v > 0) tot += x.v; });
+    return '<div class="hb">' + it.map(function (x) { return '<div class="hr"><span class="hk" title="' + E(x.key) + '">' + E(x.key) + '</span><span class="ht"><i style="width:' + Math.max(1, Math.round(x.v / mx * 100)) + '%"></i></span><b class="hv">' + E(fmt(x.v)) + ' <small>' + pct(x.v / tot) + "</small></b></div>"; }).join("") + "</div>";
+  }
+  var API = { short: short, pct: pct, mlabel: mlabel, bars: bars, lines: lines, donut: donut, hbars: hbars };
+  if (typeof module !== "undefined" && module.exports) module.exports = API; else root.M9CHARTS = API;
+})(typeof window !== "undefined" ? window : this);

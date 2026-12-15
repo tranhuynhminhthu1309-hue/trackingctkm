@@ -17,7 +17,7 @@
   function num(x) { x = Number(x); return isNaN(x) ? 0 : x; }
   function div(a, b) { return b > 0 ? a / b : null; }
   function build(scope, out) {
-    var sc = SCOPES[scope], rows = [], missing = [], cumA = 0, cumB = 0, cumDs = 0, cumC = 0, useA = 0, useB = 0, dsSum = 0, dsCost = 0, khD = 0, khT = 0, nM = 0, bg = {}, mixD = {}, mixC = {}, unit = "đ", unitSet = false;
+    var sc = SCOPES[scope], rows = [], missing = [], cumA = 0, cumB = 0, cumDs = 0, cumC = 0, useA = 0, useB = 0, dsSum = 0, dsCost = 0, khD = 0, khT = 0, nM = 0, bg = {}, mixD = {}, mixC = {}, vmap = {}, unit = "đ", unitSet = false;
     sc.groups.forEach(function (k) { bg[k] = { k: k, n: k, budget: 0, actual: 0, hasB: false }; });
     out.forEach(function (o) {
       var mo = o.month, by = {}; (o.groups || []).forEach(function (g) { by[g.k] = g; });
@@ -27,6 +27,7 @@
         if (g.actual === null || g.actual === undefined || g.level === "missing") return;
         act = (act || 0) + num(g.actual); bg[k].actual += num(g.actual);
         if (g.budget !== null && g.budget !== undefined) { bud = (bud || 0) + num(g.budget); bg[k].budget += num(g.budget); bg[k].hasB = true; }
+        var dv = (g.drivers || []).filter(function (d) { return /^Vùng/.test(d.title); })[0]; if (dv) dv.rows.forEach(function (x) { vmap[x.key] = (vmap[x.key] || 0) + num(x.cur); });
         var ex = g.ex; if (!ex) return;
         if (ex.ds !== null && ex.ds !== undefined) { ds = (ds || 0) + num(ex.ds); dc += ex.dsCost !== null && ex.dsCost !== undefined ? num(ex.dsCost) : num(g.actual); }
         if (ex.kh) { khD += num(ex.kh.dat); khT += num(ex.kh.tong); }
@@ -43,7 +44,7 @@
     var keys = {}; Object.keys(mixD).concat(Object.keys(mixC)).forEach(function (k) { keys[k] = 1; });
     var td = 0, tc = 0; Object.keys(mixD).forEach(function (k) { td += mixD[k]; }); Object.keys(mixC).forEach(function (k) { tc += mixC[k]; });
     var mix = Object.keys(keys).map(function (k) { var d = mixD[k] || 0, c = mixC[k] || 0; return { key: k, ds: d, dsShare: td > 0 ? d / td : null, cost: c, costShare: tc > 0 ? c / tc : null, ratio: unit === "đ" && d > 0 && c > 0 ? c / d : null }; }).sort(function (a, b) { return (b.ds || b.cost) - (a.ds || a.cost); });
-    return { rows: rows, missing: missing, nMonths: nM, cumActual: nM ? cumA : null, cumBudget: cumB > 0 ? cumB : null, rUse: useB > 0 ? useA / useB : null, rDs: dsSum > 0 ? dsCost / dsSum : null, dsSum: dsSum, rKh: khT > 0 ? khD / khT : null, khDat: khD, khTong: khT, byGroup: byGroup, mix: mix, mixUnit: unit };
+    return { rows: rows, missing: missing, nMonths: nM, cumActual: nM ? cumA : null, cumBudget: cumB > 0 ? cumB : null, rUse: useB > 0 ? useA / useB : null, rDs: dsSum > 0 ? dsCost / dsSum : null, dsSum: dsSum, rKh: khT > 0 ? khD / khT : null, khDat: khD, khTong: khT, byGroup: byGroup, mix: mix, mixUnit: unit, mixDsList: Object.keys(mixD).map(function (k) { return { key: k, v: mixD[k] }; }).sort(function (a, b) { return b.v - a.v; }), mixCostList: Object.keys(mixC).map(function (k) { return { key: k, v: mixC[k] }; }).sort(function (a, b) { return b.v - a.v; }), byVung: Object.keys(vmap).map(function (k) { return { key: k, v: vmap[k] }; }).sort(function (a, b) { return b.v - a.v; }) };
   }
   var API = { SCOPES: SCOPES, range: range, build: build };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.M9CALC = API;
