@@ -114,16 +114,37 @@
   function vTb() {
     var d = S.data, ed = canEdit(), types = uniq(d.tb.map(function (r) { return r.type; })).sort();
     if (S.tbm === undefined) S.tbm = d.months.indexOf(S.month) >= 0 ? S.month : "";
-    var h = '<p class="sub">Lưu và tra cứu thông báo chương trình khuyến mãi theo tháng. File PDF được lưu trên Google Drive, web chỉ lưu ID và đường dẫn (không nhân bản file).</p>' +
-      '<div class="bar fb"><select id="tbm" aria-label="Tháng">' + monthOpts(uniq(d.tb.map(function (r) { return r.month; })).sort().reverse(), S.tbm, "Tất cả tháng") + '</select><select id="tbt" aria-label="Hình thức KM">' + opts(types.map(function (x) { return [x, x]; }), S.tbt || "", "Mọi hình thức") + '</select><select id="tbr" aria-label="Miền áp dụng">' + opts(tbRegions().map(function (x) { return [x, x]; }), S.tbr || "", "Mọi miền") + '</select>' +
-      '<input id="tbq" type="search" placeholder="Tìm số thông báo, tên CTKM" value="' + E(S.tbq || "") + '" aria-label="Tìm kiếm"><span class="sp"></span><button data-a="tb-xl">⬇ Xuất Excel</button>' +
-      (ed ? '<button class="p" data-a="tb-new">+ Thêm thông báo</button><button data-a="tb-drive">Thư mục Drive</button><button data-a="tb-recheck">Kiểm tra lại file</button>' : "") + "</div>";
-    var cols = [{ k: "month", h: "Tháng" }, { k: "no", h: "Số TB" }, { k: "name", h: "Tên CTKM", f: function (r) { return "<b>" + E(r.name) + "</b>" + (r.content ? '<div class="m">' + E(r.content) + "</div>" : ""); } }, { k: "type", h: "Hình thức" }, { k: "regions", h: "Miền áp dụng", f: function (r) { return E(r.regions || "Toàn quốc"); } },
-      { k: "from", h: "Bắt đầu", f: function (r) { return dmy(r.from); } }, { k: "to", h: "Kết thúc", f: function (r) { return dmy(r.to); } }, { k: "fstatus", h: "File", f: function (r) { return pill(r.fileId ? r.fstatus : ""); } }, { k: "updated", h: "Cập nhật", f: function (r) { return E((r.updated || "").slice(0, 10)); } }];
-    return h + grid("tb", cols, tbRows(), function (r) {
-      var a = r.fileId ? '<button class="p" data-a="tb-open" data-id="' + r.id + '">Mở thông báo</button><button data-a="tb-view" data-id="' + r.id + '">Xem</button><button data-a="tb-dl" data-id="' + r.id + '">Tải</button>' : "";
-      return a + (ed ? '<button data-a="tb-edit" data-id="' + r.id + '">Sửa</button><button data-a="tb-del" data-id="' + r.id + '">Xóa</button>' : "");
-    });
+    var h = '<div class="uih"><span class="ico">' + ui("bell") + '</span><h2>Thông báo CTKM</h2></div><p class="sub">Lưu và tra cứu thông báo chương trình khuyến mãi theo tháng. File PDF được lưu trên Google Drive, web chỉ lưu ID và đường dẫn (không nhân bản file).</p>' +
+      '<div class="tbar"><select id="tbm" aria-label="Tháng">' + monthOpts(uniq(d.tb.map(function (r) { return r.month; })).sort().reverse(), S.tbm, "Tất cả tháng") + '</select><select id="tbt" aria-label="Hình thức KM">' + opts(types.map(function (x) { return [x, x]; }), S.tbt || "", "Mọi hình thức") + '</select><select id="tbr" aria-label="Miền áp dụng">' + opts(tbRegions().map(function (x) { return [x, x]; }), S.tbr || "", "Mọi miền") + '</select>' +
+      '<input id="tbq" type="search" placeholder="Tìm số thông báo, tên CTKM" value="' + E(S.tbq || "") + '" aria-label="Tìm kiếm"><span class="sp"></span><button data-a="tb-xl">' + ui("dl") + 'Xuất Excel</button>' +
+      (ed ? '<button class="p" data-a="tb-new">' + ui("plus") + 'Thêm thông báo</button><button data-a="tb-drive">' + ui("folder") + 'Thư mục Drive</button><button data-a="tb-recheck">' + ui("sync") + 'Kiểm tra lại file</button>' : "") + "</div>";
+    return h + tbCards(tbRows(), ed);
+  }
+  /* Thẻ thông báo (chỉ giao diện: cùng dữ liệu, cùng nút thao tác với bản bảng cũ) */
+  var TBPAGE = 12;
+  function ui(n, c) { return window.UI ? window.UI.icon(n, c) : ""; }
+  function fileBadge(r) { // cách xác định trạng thái file không đổi: chưa đính kèm / ok / các trạng thái lỗi còn lại
+    if (!r.fileId) return '<span class="bdg nf">' + ui("clip") + "Chưa có file</span>";
+    if (r.fstatus === "ok") return '<span class="bdg ok">' + ui("ok") + "Sẵn sàng</span>";
+    return '<span class="bdg er" title="' + E(pill(r.fstatus).replace(/<[^>]+>/g, "")) + '">' + ui("warn") + "Lỗi file</span>";
+  }
+  function tbCards(rows, ed) {
+    var sk = S.sort.tb ? S.sort.tb.k + ":" + S.sort.tb.d : "";
+    rows = sortRows("tb", rows, [{ k: "month" }, { k: "no" }, { k: "name" }, { k: "type" }, { k: "from" }, { k: "to" }, { k: "updated" }]);
+    var pg = Math.min(S.page.tb || 0, Math.max(0, Math.ceil(rows.length / TBPAGE) - 1)); S.page.tb = pg;
+    var part = rows.slice(pg * TBPAGE, pg * TBPAGE + TBPAGE), n = Math.max(1, Math.ceil(rows.length / TBPAGE));
+    var so = [["", "Thứ tự mặc định"], ["updated:-1", "Mới cập nhật"], ["month:-1", "Tháng mới nhất"], ["no:1", "Số thông báo A→Z"], ["from:-1", "Bắt đầu gần nhất"], ["name:1", "Tên CTKM A→Z"]];
+    var h = '<div class="bar" style="margin:-4px 0 10px"><label class="sub" style="margin:0" for="tbs">Sắp xếp</label><select id="tbs" aria-label="Sắp xếp">' + so.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === sk ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + '</select><span class="sub" style="margin:0">' + rows.length + " thông báo</span></div>";
+    if (!rows.length) return h + '<div class="estate">' + ui("search") + "<b>Không có thông báo phù hợp</b><span>Thử đổi tháng, hình thức, miền hoặc từ khóa tìm kiếm.</span></div>";
+    h += '<div class="tgrid">' + part.map(function (r) {
+      var a = r.fileId ? '<button class="p" data-a="tb-open" data-id="' + r.id + '">' + ui("ext") + 'Mở thông báo</button><button data-a="tb-view" data-id="' + r.id + '">' + ui("eye") + 'Xem</button><button data-a="tb-dl" data-id="' + r.id + '">' + ui("dl") + "Tải</button>" : "";
+      if (ed) a += '<button data-a="tb-edit" data-id="' + r.id + '">' + ui("edit") + 'Sửa</button><button class="dg" data-a="tb-del" data-id="' + r.id + '">' + ui("trash") + "Xóa</button>";
+      return '<article class="tc"><div class="th"><span class="no">' + E(r.no) + '</span><span class="bdg mo">' + ui("cal") + E(r.month) + "</span>" + fileBadge(r) + "</div>" +
+        "<h3>" + E(r.name) + "</h3>" + (r.content ? '<p class="ct">' + E(r.content) + "</p>" : "") +
+        "<ul><li>" + ui("gift") + "<span>" + E(r.type || "—") + "</span></li><li>" + ui("globe") + "<span>" + E(r.regions || "Toàn quốc") + "</span></li><li>" + ui("clock") + "<span>" + dmy(r.from) + " – " + dmy(r.to) + "</span></li></ul>" +
+        '<div class="ft"><div class="up2"><span>Cập nhật: ' + E((r.updated || "").slice(0, 10) || "—") + "</span></div>" + (a ? '<div class="ac">' + a + "</div>" : "") + "</div></article>";
+    }).join("") + '</div><div class="m4pg"><span>' + rows.length + ' thông báo</span><button data-pg="tb:-1"' + (pg <= 0 ? " disabled" : "") + '>‹ Trước</button><span>Trang ' + (pg + 1) + "/" + n + '</span><button data-pg="tb:1"' + (pg >= n - 1 ? " disabled" : "") + ">Sau ›</button></div>";
+    return h;
   }
   function find(tk, id) { return S.data[tk].filter(function (r) { return r.id === id; })[0]; }
   function b64Blob(b64) { var s = atob(b64), n = s.length, u = new Uint8Array(n); for (var i = 0; i < n; i++) u[i] = s.charCodeAt(i); return new Blob([u], { type: "application/pdf" }); }
@@ -212,12 +233,12 @@
   }
   function vGia() {
     var d = S.data, ed = canEdit(), ms = uniq(d.gia.map(function (r) { return r.month; })).sort().reverse();
-    var h = '<p class="sub">Một bảng giá chung cho mọi NPP (NPP = ALL). Mỗi lần import là một phiên bản; bản cũ được giữ lại để đối chiếu. Khi tính ngân sách, giá lấy theo SKU và ngày đặt hàng của đơn.</p>' +
-      '<div class="bar fb"><select id="gm" aria-label="Tháng">' + monthOpts(ms, S.month) + '</select><input id="gq" type="search" placeholder="Tìm SKU, tên sản phẩm" value="' + E(S.gq || "") + '" aria-label="Tìm kiếm"><label class="m" style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="gold"' + (S.old ? " checked" : "") + '> Hiện cả phiên bản cũ</label><span class="sp"></span><button data-a="g-xl">⬇ Xuất Excel</button>' + (ed ? '<button class="p" data-a="g-imp">⬆ Import bảng giá</button>' : "") + "</div>";
+    var h = '<div class="uih"><span class="ico">' + ui("tags") + '</span><h2>Bảng giá NPP</h2></div><p class="sub">Một bảng giá chung cho mọi NPP (NPP = ALL). Mỗi lần import là một phiên bản; bản cũ được giữ lại để đối chiếu. Khi tính ngân sách, giá lấy theo SKU và ngày đặt hàng của đơn.</p>' +
+      '<div class="tbar"><select id="gm" aria-label="Tháng">' + monthOpts(ms, S.month) + '</select><input id="gq" type="search" placeholder="Tìm SKU, tên sản phẩm" value="' + E(S.gq || "") + '" aria-label="Tìm kiếm"><label class="m" style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="gold"' + (S.old ? " checked" : "") + '> Hiện cả phiên bản cũ</label><span class="sp"></span><button data-a="g-xl">' + ui("dl") + 'Xuất Excel</button>' + (ed ? '<button class="p" data-a="g-imp">' + ui("up") + 'Import bảng giá</button>' : "") + "</div>";
     if (ed) h += '<div class="card" id="gimp" ' + (S.impOpen ? "" : "hidden") + '><b>Import bảng giá từ Excel</b><div class="fl"><div><label>File bảng giá</label><input type="file" id="gf" accept=".xlsx,.xls,.xlsb"></div><div><label>Tháng áp dụng</label><input type="month" id="gmo" value="' + E(S.month || "") + '"></div><div><label>Hiệu lực từ ngày</label><input type="date" id="gfrom"></div></div><div id="gprev"></div></div>';
     var cols = [{ k: "sku", h: "SKU" }, { k: "name", h: "Tên sản phẩm" }, { k: "group", h: "Nhóm" }, { k: "unit", h: "ĐVT" }, { k: "spec", h: "Quy cách" }, { k: "priceCase", h: "Giá thùng", num: 1, f: function (r) { return nf(r.priceCase); } }, { k: "priceUnit", h: "Giá lẻ", num: 1, f: function (r) { return nf(r.priceUnit, 2); } },
-      { k: "from", h: "Hiệu lực từ", f: function (r) { return dmy(r.from); } }, { k: "to", h: "Đến", f: function (r) { return dmy(r.to); } }, { k: "npp", h: "NPP" }, { k: "use", h: "Dùng cho CTTB" }, { k: "ver", h: "PB", num: 1, f: function (r) { return r.ver + (r.status === "active" ? "" : ' <span class="pill s1">cũ</span>'); } }];
-    h += grid("gia", cols, giaRows(), ed ? function (r) { return r.status === "active" ? '<button data-a="g-edit" data-id="' + r.id + '">Sửa</button>' : ""; } : null);
+      { k: "from", h: "Hiệu lực từ", f: function (r) { return dmy(r.from); } }, { k: "to", h: "Đến", f: function (r) { return dmy(r.to); } }, { k: "npp", h: "NPP" }, { k: "use", h: "Dùng cho CTTB" }, { k: "ver", h: "PB", num: 1, f: function (r) { return r.ver + (r.status === "active" ? ' <span class="bdg ok">Đang áp dụng</span>' : ' <span class="bdg nf">Bản cũ</span>'); } }];
+    h += grid("gia", cols, giaRows(), ed ? function (r) { return r.status === "active" ? '<button data-a="g-edit" data-id="' + r.id + '">' + ui("edit") + 'Sửa</button>' : ""; } : null);
     var bt = {}; d.gia.forEach(function (r) { var k = r.month + "|" + r.batch; var x = bt[k] || (bt[k] = { month: r.month, batch: r.batch, ver: r.ver, n: 0, by: r.by, at: r.created, st: {} }); x.n++; x.st[r.status] = 1; });
     var hist = Object.keys(bt).map(function (k) { return bt[k]; }).sort(function (a, b) { return a.at < b.at ? 1 : -1; });
     h += '<details class="card" style="margin-top:12px"><summary><b>Lịch sử phiên bản bảng giá</b> (' + hist.length + ')</summary><div class="tw"><table class="m4t"><thead><tr><th>Tháng</th><th>Batch</th><th>PB</th><th class="n">Số dòng</th><th>Người import</th><th>Thời điểm</th><th>Trạng thái</th></tr></thead><tbody>' +
@@ -352,7 +373,7 @@
   function rer(keep) { var el = q("#" + keep), pos = el.selectionStart; render(); var n = q("#" + keep); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} } }
   sec.addEventListener("change", function (e) {
     var t = e.target, id = t.id;
-    if (id === "tbm") { S.tbm = t.value; S.page.tb = 0; render(); } else if (id === "tbt") { S.tbt = t.value; S.page.tb = 0; render(); } else if (id === "tbr") { S.tbr = t.value; S.page.tb = 0; render(); }
+    if (id === "tbm") { S.tbm = t.value; S.page.tb = 0; render(); } else if (id === "tbt") { S.tbt = t.value; S.page.tb = 0; render(); } else if (id === "tbr") { S.tbr = t.value; S.page.tb = 0; render(); } else if (id === "tbs") { var p = t.value.split(":"); if (p[0]) S.sort.tb = { k: p[0], d: +p[1] }; else delete S.sort.tb; S.page.tb = 0; render(); }
     else if (id === "gm") { S.month = t.value; S.page.gia = 0; render(); } else if (id === "gold") { S.old = t.checked; render(); }
     else if (id === "cm") { S.cm = t.value; S.page.cc = 0; render(); } else if (id === "ck") { S.ck = t.value; S.page.cc = 0; render(); } else if (id === "mc") { S.mc = t.value; S.page.map = 0; render(); }
   });

@@ -67,9 +67,11 @@
   function visible() { return MENU.filter(function (m) { return m.kind !== "data" || canData(); }); }
   function find(k, s) { var m = MENU.filter(function (x) { return x.k === k; })[0]; if (!m) return null; if (!s) return m; return (m.sub || []).filter(function (x) { return x.k === s; })[0] || null; }
 
+  var ICO = { dash: "dash", tb: "bell", gia: "tags", ctkm: "gift", si: "store", sua: "milk", cttb: "pkg", sampling: "users", data: "db", cfg: "cfg" };
+  function ico(k) { return window.UI ? window.UI.icon(ICO[k] || "file") : ""; }
   function draw() {
     var cm = CUR ? CUR.k : "", h = '<div class="seg" role="tablist">' + visible().map(function (m) {
-      return '<button data-k="' + m.k + '"' + (m.k === cm ? ' aria-current="page"' : "") + ">" + E(m.t) + (m.sub ? " ▾" : "") + "</button>"; }).join("") + "</div>";
+      return '<button data-k="' + m.k + '"' + (m.k === cm ? ' aria-current="page"' : "") + (m.sub ? ' aria-haspopup="true"' : "") + ">" + ico(m.k) + '<span class="lb">' + E(m.t) + "</span>" + (m.sub && window.UI ? window.UI.icon("down", "chv") : m.sub ? " ▾" : "") + "</button>"; }).join("") + "</div>";
     var cur = cm ? find(cm) : null;
     if (cur && cur.sub) h += '<div class="seg m5s" role="tablist" aria-label="' + E(cur.t) + '">' + cur.sub.map(function (s) {
       return '<button data-k="' + cur.k + '" data-s="' + s.k + '"' + (CUR.s === s.k ? ' aria-current="page"' : "") + ">" + E(s.t) + "</button>"; }).join("") + "</div>";
