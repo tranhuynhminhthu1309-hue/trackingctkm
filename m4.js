@@ -110,7 +110,7 @@
   var REG0 = ["Miền Bắc 1", "Miền Bắc 2", "Miền Trung", "Miền Đông", "TP HCM", "Miền Tây"];
   function regList(v) { var s = String(v || "").trim(); return !s || norm(s) === "TOAN QUOC" ? [] : s.split(/\s*;\s*/).filter(Boolean); }
   function regionHit(v, region) { var l = regList(v); return !l.length || l.some(function (x) { return norm(x) === norm(region); }); } // Toàn quốc thì miền nào cũng áp dụng
-  function tbRegions() { var all = REG0.slice(); S.data.tb.forEach(function (r) { regList(r.regions).forEach(function (x) { if (!all.some(function (y) { return norm(y) === norm(x); })) all.push(x); }); }); return all; }
+  function tbRegions() { var all = canEdit() ? REG0.slice() : []; S.data.tb.forEach(function (r) { regList(r.regions).forEach(function (x) { if (!all.some(function (y) { return norm(y) === norm(x); })) all.push(x); }); }); return all; }
   function vTb() {
     var d = S.data, ed = canEdit(), types = uniq(d.tb.map(function (r) { return r.type; })).sort();
     if (S.tbm === undefined) S.tbm = d.months.indexOf(S.month) >= 0 ? S.month : "";
