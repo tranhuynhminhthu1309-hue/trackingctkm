@@ -228,16 +228,25 @@
   });
 
   /* ====================== BẢNG GIÁ NPP ====================== */
+  /* Bảng giá tự kéo sang các tháng sau cho đến khi có giá mới: với mỗi NPP + SKU lấy dòng đang áp dụng có hiệu lực mới nhất tính đến cuối tháng đang xem
+     (cùng quy tắc tra giá theo NPP + SKU + ngày hiệu lực khi tính ngân sách; không có dữ liệu mới thì giữ giá cũ). */
   function giaRows() {
-    var m = S.month, s = norm(S.gq || ""); return S.data.gia.filter(function (r) { return r.month === m && (S.old || r.status === "active") && (!s || norm(r.sku + " " + r.name + " " + r.group + " " + r.use).indexOf(s) >= 0); });
+    var m = S.month, s = norm(S.gq || ""), a = m + "-01", z = m + "-31", best = {};
+    S.data.gia.forEach(function (r) {
+      if (r.status !== "active" || !r.from || r.from > z || (r.to && r.to < a)) return;
+      var k = (r.npp || "ALL") + "|" + r.sku, b = best[k]; if (!b || r.from > b.from || (r.from === b.from && r.ver > b.ver)) best[k] = r;
+    });
+    var out = Object.keys(best).map(function (k) { return best[k]; });
+    if (S.old) S.data.gia.forEach(function (r) { if (r.month === m && out.indexOf(r) < 0) out.push(r); });
+    return out.filter(function (r) { return !s || norm(r.sku + " " + r.name + " " + r.group + " " + r.use).indexOf(s) >= 0; });
   }
   function vGia() {
-    var d = S.data, ed = canEdit(), ms = uniq(d.gia.map(function (r) { return r.month; })).sort().reverse();
-    var h = '<div class="uih"><span class="ico">' + ui("tags") + '</span><h2>Bảng giá NPP</h2></div><p class="sub">Một bảng giá chung cho mọi NPP (NPP = ALL). Mỗi lần import là một phiên bản; bản cũ được giữ lại để đối chiếu. Khi tính ngân sách, giá lấy theo SKU và ngày đặt hàng của đơn.</p>' +
+    var d = S.data, ed = canEdit(), gm0 = uniq(d.gia.map(function (r) { return r.month; })).sort(), ms = uniq(gm0.concat((d.months || []).filter(function (x) { return gm0.length && x > gm0[0]; }))).sort().reverse();
+    var h = '<div class="uih"><span class="ico">' + ui("tags") + '</span><h2>Bảng giá NPP</h2></div><p class="sub">Một bảng giá chung cho mọi NPP (NPP = ALL). Mỗi lần import là một phiên bản; bản cũ được giữ lại để đối chiếu. Khi tính ngân sách, giá lấy theo SKU và ngày đặt hàng của đơn. Giá được giữ nguyên qua các tháng cho đến khi bạn import giá mới.</p>' +
       '<div class="tbar"><select id="gm" aria-label="Tháng">' + monthOpts(ms, S.month) + '</select><input id="gq" type="search" placeholder="Tìm SKU, tên sản phẩm" value="' + E(S.gq || "") + '" aria-label="Tìm kiếm"><label class="m" style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="gold"' + (S.old ? " checked" : "") + '> Hiện cả phiên bản cũ</label><span class="sp"></span><button data-a="g-xl">' + ui("dl") + 'Xuất Excel</button>' + (ed ? '<button class="p" data-a="g-imp">' + ui("up") + 'Import bảng giá</button>' : "") + "</div>";
     if (ed) h += '<div class="card" id="gimp" ' + (S.impOpen ? "" : "hidden") + '><b>Import bảng giá từ Excel</b><div class="fl"><div><label>File bảng giá</label><input type="file" id="gf" accept=".xlsx,.xls,.xlsb"></div><div><label>Tháng áp dụng</label><input type="month" id="gmo" value="' + E(S.month || "") + '"></div><div><label>Hiệu lực từ ngày</label><input type="date" id="gfrom"></div></div><div id="gprev"></div></div>';
     var cols = [{ k: "sku", h: "SKU" }, { k: "name", h: "Tên sản phẩm" }, { k: "group", h: "Nhóm" }, { k: "unit", h: "ĐVT" }, { k: "spec", h: "Quy cách" }, { k: "priceCase", h: "Giá thùng", num: 1, f: function (r) { return nf(r.priceCase); } }, { k: "priceUnit", h: "Giá lẻ", num: 1, f: function (r) { return nf(r.priceUnit, 2); } },
-      { k: "from", h: "Hiệu lực từ", f: function (r) { return dmy(r.from); } }, { k: "to", h: "Đến", f: function (r) { return dmy(r.to); } }, { k: "npp", h: "NPP" }, { k: "use", h: "Dùng cho CTTB" }, { k: "ver", h: "PB", num: 1, f: function (r) { return r.ver + (r.status === "active" ? ' <span class="bdg ok">Đang áp dụng</span>' : ' <span class="bdg nf">Bản cũ</span>'); } }];
+      { k: "from", h: "Hiệu lực từ", f: function (r) { return dmy(r.from); } }, { k: "to", h: "Đến", f: function (r) { return dmy(r.to); } }, { k: "npp", h: "NPP" }, { k: "use", h: "Dùng cho CTTB" }, { k: "ver", h: "PB", num: 1, f: function (r) { return r.ver + (r.status === "active" ? ' <span class="bdg ok">' + (r.month === S.month ? "Đang áp dụng" : "Kéo từ T" + r.month.slice(5) + "/" + r.month.slice(0, 4)) + "</span>" : ' <span class="bdg nf">Bản cũ</span>'); } }];
     h += grid("gia", cols, giaRows(), ed ? function (r) { return r.status === "active" ? '<button data-a="g-edit" data-id="' + r.id + '">' + ui("edit") + 'Sửa</button>' : ""; } : null);
     var bt = {}; d.gia.forEach(function (r) { var k = r.month + "|" + r.batch; var x = bt[k] || (bt[k] = { month: r.month, batch: r.batch, ver: r.ver, n: 0, by: r.by, at: r.created, st: {} }); x.n++; x.st[r.status] = 1; });
     var hist = Object.keys(bt).map(function (k) { return bt[k]; }).sort(function (a, b) { return a.at < b.at ? 1 : -1; });
