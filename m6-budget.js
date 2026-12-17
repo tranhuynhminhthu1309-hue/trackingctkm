@@ -9,7 +9,7 @@
   var E = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var nf = function (n) { return Math.round(Number(n || 0)).toLocaleString("vi-VN"); }, pin = function () { var p = q("#pin"); return p ? p.value : ""; };
   var pc = function (x) { return x === null || x === undefined ? "–" : (Math.round(x * 1000) / 10).toLocaleString("vi-VN") + "%"; };
-  var S = { month: "", view: "month", ns: null, gia: null, kmMonths: [], cache: {}, loadedPin: null, busy: "", err: "", flash: "", imp: null, res: null, open: {} };
+  var S = { month: "", view: "month", ns: null, gia: null, kmMonths: [], cache: {}, loadedPin: null, busy: "", err: "", flash: "", imp: null, res: null, open: {}, sin: null };
   var LV = { ok: ["✓", "Trong ngân sách", "ok"], warn: ["▲", "Gần hết (≥ 90%)", "wn"], over: ["✕", "Vượt ngân sách", "bad"], missing: ["…", "Chưa đủ dữ liệu", "mut"], nobudget: ["–", "Chưa có ngân sách duyệt", "mut"], later: ["⏳", "Tính sau", "mut"] };
 
   var css = document.createElement("style");
@@ -54,6 +54,8 @@
   }
 
   /* ---------- Tải ---------- */
+  /** Sell in của 1 tháng từ dữ liệu cache: {has, total, cfg, calc} (total = null nếu chưa tải Sell in) */
+  function sellinOf(c) { var SI = window.M6SI; if (!SI || !c || !c.si || !(c.si.rows || []).length) return { has: false, total: null, cfg: (c && c.si && c.si.cfg) || null, calc: null }; var cl = SI.calc(c.si.rows, c.si.cfg || {}); return { has: cl.has, total: cl.total, cfg: c.si.cfg || null, calc: cl }; }
   function budgetsOf(m) { var o = {}; C.CATS.forEach(function (c) { o[c.k] = null; }); ((S.ns && S.ns.budgets) || []).forEach(function (b) { if (b.month !== m) return; C.CATS.forEach(function (c) { if (c.n === b.cat) o[c.k] = Number(b.budget); }); }); return o; }
   function closesOf(m) { var o = null; ((S.ns && S.ns.closes) || []).forEach(function (x) { if (x.month === m) { o = o || { ver: x.ver, at: x.at, by: x.by, byCat: {} }; C.CATS.forEach(function (c) { if (c.n === x.cat) o.byCat[c.k] = x; }); } }); return o; }
   function computeMonth(m) {
@@ -64,7 +66,8 @@
       return (function () {
         var inp = { month: m, basic: { agg: run ? km.agg : [], run: run }, clear: { agg: run ? km.agg : [], run: run }, old: old, cttb: { rows: rows, has: rows.some(function (x) { return x[0] !== "META"; }) }, prices: S.gia || [], cfg: S.ns.cfg, priceAt: K.priceAt, quarter: false, cn: { rows: cnr }, m7: (window.M7CALC && r[4] && r[4].ok && r[4].month === m) ? C.m7Pack(window.M7CALC, r[4], { month: m, prices: S.gia || [], priceAt: K.priceAt }) : null };
         var res = C.monthResult(inp), ck = old ? C.oldGroups(old.rows, old.names, old.T).suaCk : null;
-        return (S.cache[m] = { res: res, suaCk: ck, hasOld: !!old, at: new Date() });
+        var m7d = r[4] && r[4].ok && r[4].month === m ? r[4] : null;
+        return (S.cache[m] = { res: res, suaCk: ck, hasOld: !!old, at: new Date(), si: m7d ? { rows: m7d.si || [], cfg: m7d.sicfg || null } : null });
       })();
     });
   }
@@ -94,6 +97,8 @@
     return chain.then(function () {
       var list = out.map(function (x) { return { month: x.month, groups: C.withBudget(x.c.res, budgetsOf(x.month)) }; });
       S.res = S.view === "quarter" ? { groups: C.combine(list, { suaCk: (out.filter(function (x) { return x.c.suaCk && x.c.suaCk.full; })[0] || { c: {} }).c.suaCk || null }), months: ms, hasOld: out.every(function (x) { return x.c.hasOld; }) } : { groups: list[0].groups, months: ms, hasOld: out[0].c.hasOld };
+      S.res.sin = (function () { var mo = out.map(function (x) { var v = sellinOf(x.c); return { month: x.month, total: v.total, plan: v.cfg ? Number(v.cfg.plan) || 0 : 0, calc: v.calc, cfg: v.cfg, rows: x.c.si ? x.c.si.rows : [] }; }), have = mo.filter(function (x) { return x.total !== null; });
+        return { months: mo, sell: have.length ? have.reduce(function (t, x) { return t + x.total; }, 0) : null, plan: mo.every(function (x) { return x.plan > 0; }) ? mo.reduce(function (t, x) { return t + x.plan; }, 0) : 0, complete: have.length === mo.length, calc: mo.length === 1 ? mo[0].calc : null, cfg: mo.length === 1 ? mo[0].cfg : null }; })();
       S.busy = "";
       if (S.view === "quarter") { render(); return; }
       var need = S.res.groups.some(function (g) { return g.level === "over" || g.level === "warn"; });
@@ -123,6 +128,45 @@
     return '<div class="card" id="m6an"><b>Phân tích vì sao vượt / sát ngân sách</b> <span class="nt">(so với tháng ' + E(S.res.prevMonth) + ')</span>' + bad.map(function (g) {
       var lv = LV[g.level] || LV.missing; return '<div style="margin-top:10px"><b>' + E(g.n) + '</b> <span class="chip ' + lv[2] + '">' + lv[0] + " " + lv[1] + "</span>" + (an[g.k] ? anHtml(an[g.k], false) : '<p class="nt"><span class="sp2"></span>Đang đọc số liệu tháng trước để phân tích...</p>') + '<button class="m6ad" data-g="' + g.k + '">Xem bảng chi tiết</button></div>'; }).join("") + "</div>";
   }
+  function pct1(x) { return x === null || x === undefined ? "–" : (Math.round(x * 1000) / 10).toLocaleString("vi-VN") + "%"; }
+  function siPanel(gs) {
+    var v = S.res && S.res.sin, ed = !!(S.ns && S.ns.auth && S.ns.auth.canEdit), ic = function (n) { return window.UI ? window.UI.icon(n) : ""; };
+    var h = '<div class="card" id="m6si"><b>' + ic("pie") + ' Chi phí khuyến mãi / Sell in</b> <span class="nt">· doanh số cơ sở = Sell in (SAP, chưa VAT), không dùng doanh số thực đạt BC 2.2</span>';
+    if (!v || v.sell === null) return h + '<p class="nt">Chưa có dữ liệu Sell in' + (S.view === "quarter" ? " của các tháng trong quý" : " tháng " + E(S.month)) + '.' + (ed ? " Tải file Sell in ở mục <b>Sell in (SAP)</b> bên dưới." : "") + "</p></div>";
+    var an = window.M6SI.analysis(gs, v.sell, v.plan), T = an.total, partial = !v.complete;
+    h += '<div class="kp" style="margin-top:8px"><div class="k"><span>Sell in thực tế' + (partial ? " (chưa đủ tháng)" : "") + "</span><b>" + nf(v.sell) + ' đ</b></div><div class="k"><span>Sell in kế hoạch</span><b>' + (v.plan > 0 ? nf(v.plan) + " đ" : "–") + '</b></div>' +
+      '<div class="k"><span>% chi phí kế hoạch</span><b>' + pct1(T.planPct) + '</b></div><div class="k' + (T.over ? " kr" : "") + '"><span>% chi phí thực tế</span><b' + (T.over ? ' style="color:var(--r)"' : "") + ">" + pct1(T.actPct) + "</b>" + (T.delta !== null ? '<span class="nt">' + (T.delta > 0 ? "+" : "") + (Math.round(T.delta * 10) / 10).toLocaleString("vi-VN") + " điểm % so với kế hoạch</span>" : "") + "</div></div>";
+    if (!(v.plan > 0)) h += '<div class="warn">Chưa nhập <b>Sell in kế hoạch</b>' + (S.view === "quarter" ? " đủ cho các tháng" : "") + ": chưa so sánh được % chi phí kế hoạch / vượt hay không." + (ed ? " Nhập ở mục Sell in (SAP) bên dưới." : "") + "</div>";
+    if (partial) h += '<div class="warn">Quý này mới có Sell in của ' + v.months.filter(function (x) { return x.total !== null; }).length + "/" + v.months.length + " tháng: % chi phí thực tế có thể cao hơn thực tế.</div>";
+    h += '<div class="tw"><table class="kt"><thead><tr><th>Nhóm ngân sách</th><th class="n">Ngân sách kế hoạch (đ)</th><th class="n">% CP kế hoạch</th><th class="n">Thực chi (đ)</th><th class="n">% CP thực tế</th><th class="n">+/- (điểm %)</th><th>Trạng thái</th><th>Ghi chú</th></tr></thead><tbody>' +
+      an.rows.map(function (r) { return "<tr><td><b>" + E(r.n) + '</b></td><td class="n">' + (r.budget === null ? "–" : nf(r.budget)) + '</td><td class="n">' + pct1(r.planPct) + '</td><td class="n">' + (r.actual === null ? "–" : nf(r.actual)) + '</td><td class="n">' + pct1(r.actPct) + '</td><td class="n"' + (r.over ? ' style="color:var(--r);font-weight:700"' : "") + ">" + (r.delta === null ? "–" : (r.delta > 0 ? "+" : "") + (Math.round(r.delta * 10) / 10).toLocaleString("vi-VN")) + "</td><td>" + (r.over === null ? '<span class="chip mut">Chưa đủ số</span>' : r.over ? '<span class="chip bad">Vượt</span>' : '<span class="chip ok">Không vượt</span>') + '</td><td class="nt" style="white-space:normal">' + E(r.why) + "</td></tr>"; }).join("") +
+      '<tr class="gh"><td>Tổng ngân sách</td><td class="n">' + (T.budget === null ? "–" : nf(T.budget)) + '</td><td class="n">' + pct1(T.planPct) + '</td><td class="n">' + (T.actual === null ? "–" : nf(T.actual)) + '</td><td class="n">' + pct1(T.actPct) + '</td><td class="n"' + (T.over ? ' style="color:var(--r);font-weight:700"' : "") + ">" + (T.delta === null ? "–" : (T.delta > 0 ? "+" : "") + (Math.round(T.delta * 10) / 10).toLocaleString("vi-VN")) + "</td><td>" + (T.over === null ? '<span class="chip mut">Chưa đủ số</span>' : T.over ? '<span class="chip bad">Vượt</span>' : '<span class="chip ok">Không vượt</span>') + "</td><td></td></tr></tbody></table></div>" +
+      '<p class="nt">% CP kế hoạch = ngân sách duyệt ÷ Sell in kế hoạch; % CP thực tế = thực chi ÷ Sell in thực tế; <b>Vượt</b> khi % thực tế cao hơn kế hoạch quá 0,1 điểm %.' + (v.calc ? " Sell in = hàng bán " + nf(v.calc.mts) + (v.calc.incFoc ? " + FOC " + nf(v.calc.foc) : " (không tính FOC)") + (v.calc.retSign === 1 ? " + " : " − ") + "trả hàng " + nf(v.calc.ret) + "." : "") + "</p>";
+    if (v.calc && v.calc.byOffice.length) h += '<details style="margin-top:6px"><summary>Sell in theo khu vực bán hàng (SAP Sales Office)</summary><div class="tw"><table class="kt"><thead><tr><th>Sales Office</th><th class="n">Sell in (đ)</th><th class="n">Tỷ trọng</th></tr></thead><tbody>' + v.calc.byOffice.map(function (x) { return "<tr><td>" + E(x.key) + '</td><td class="n">' + nf(x.v) + '</td><td class="n">' + pct1(v.sell > 0 ? x.v / v.sell : null) + "</td></tr>"; }).join("") + "</tbody></table></div></details>";
+    return h + "</div>";
+  }
+  function sinPanel() {
+    var v = S.res && S.res.sin, cfg = (v && v.cfg) || {}, si = S.sinp, ic = function (n) { return window.UI ? window.UI.icon(n) : ""; };
+    var plan = si && si.plan !== undefined ? si.plan : (cfg.plan || ""), inc = si && si.incFoc !== undefined ? si.incFoc : (cfg.incFoc === 0 ? 0 : 1), rs = si && si.retSign !== undefined ? si.retSign : (Number(cfg.retSign) === 1 ? 1 : -1);
+    var h = '<details class="card" id="m6sid"' + (S.open.m6sid || si ? " open" : "") + '><summary><b>Sell in (SAP) — tải file và nhập kế hoạch</b></summary><div style="margin-top:10px"><p class="sub" style="margin:0 0 8px">Tải file Sell in (xuất từ SAP: Sales Order, Order Type, Net Value…). Web gộp theo loại đơn / nhóm bán hàng / khách và lưu cho tháng của file; tải lại tháng đã có sẽ thay bản cũ. Sell in kế hoạch nhập bằng đồng (ví dụ 7982000000).</p>' +
+      '<div class="fl"><div><label>File Sell in</label><input type="file" id="m6sif" accept=".xlsx,.xls,.xlsb,.csv"></div><div><label>Sell in kế hoạch (đ)</label><input type="text" inputmode="numeric" id="m6sip" value="' + E(plan ? Number(plan).toLocaleString("vi-VN") : "") + '" placeholder="vd 7.982.000.000"></div>' +
+      '<div><label>Hàng FOC</label><select id="m6sii"><option value="1"' + (inc ? " selected" : "") + '>Tính vào Sell in</option><option value="0"' + (inc ? "" : " selected") + '>Không tính</option></select></div><div><label>Trả hàng</label><select id="m6sir"><option value="-1"' + (rs === -1 ? " selected" : "") + '>Trừ khỏi Sell in</option><option value="1"' + (rs === 1 ? " selected" : "") + '>Cộng vào (như file báo cáo cũ)</option></select></div></div>';
+    if (si && si.p) { h += '<div style="margin-top:8px"><b>' + E(si.fileName) + "</b>: " + (si.p.errors.length ? "" : si.p.stats.lines.toLocaleString("vi-VN") + " dòng, " + si.p.stats.orders + " đơn, " + si.p.stats.kh + " khách · tháng <b>" + E(si.p.month || "?") + "</b>. ");
+      h += si.p.errors.map(function (x) { return '<div class="warn err">' + E(x) + "</div>"; }).join("") + si.p.warnings.map(function (x) { return '<div class="warn">' + E(x) + "</div>"; }).join("");
+      if (!si.p.errors.length) { var pv = window.M6SI.calc(si.p.rows, { incFoc: inc, retSign: rs }); h += "Sell in theo cách tính đang chọn: <b>" + nf(pv.total) + " đ</b> (bán " + nf(pv.mts) + ", FOC " + nf(pv.foc) + ", trả hàng " + nf(pv.ret) + ")."; } h += "</div>"; }
+    h += '<div class="fl" style="margin-top:10px"><button class="p" id="m6sis"' + (S.busy || (!(v && v.cfg) && !(si && si.p && !si.p.errors.length) && true) ? "" : "") + ">" + ic("up") + (si && si.p && !si.p.errors.length ? "Lưu Sell in tháng " + E(si.p.month || S.month) : "Lưu kế hoạch / cách tính tháng " + E(S.month)) + "</button></div></div></details>";
+    return h;
+  }
+  function saveSin() {
+    var si = S.sinp || {}, ok = si.p && !si.p.errors.length, mo = ok ? (si.p.month || S.month) : S.month, g = function (id) { var e = q("#" + id, sec); return e ? e.value : ""; };
+    var plan = Number(String(g("m6sip")).replace(/[^\d]/g, "")) || 0, cfg = { plan: plan, incFoc: Number(g("m6sii")) === 0 ? 0 : 1, retSign: Number(g("m6sir")) === 1 ? 1 : -1 };
+    if (!/^\d{4}-\d{2}$/.test(mo)) { S.err = "Không xác định được tháng của file Sell in."; render(); return; }
+    S.busy = "Đang lưu Sell in..."; S.err = ""; render();
+    var chain = ok ? post("m7.save", { kind: "si", thang: mo, items: si.p.rows }) : Promise.resolve({ ok: true });
+    chain.then(function (r) { if (!r.ok) throw new Error(r.error || "Không lưu được Sell in."); return post("m7.save", { kind: "sicfg", thang: mo, items: [cfg] }); })
+      .then(function (r) { if (!r.ok) throw new Error(r.error || "Không lưu được cấu hình."); S.sinp = null; S.cache = {}; GC = {}; S.month = mo; S.busy = ""; S.flash = "Đã lưu Sell in tháng " + mo + "."; return compute(); })
+      .catch(function (e) { S.busy = ""; S.err = e.message; render(); });
+  }
   function render() {
     var canEdit = !!(S.ns && S.ns.auth && S.ns.auth.canEdit), h = '<h2 style="margin:0 0 4px">Dashboard tổng quan ngân sách</h2><p class="sub" style="margin:0 0 12px">9 nhóm ngân sách: số được duyệt so với số thực chi tính từ các module (không đổi công thức). Số chưa chốt là <b>tạm tính</b>; bấm <b>Chốt số</b> để lưu ảnh chụp.</p>';
     if (S.busy) h += '<div class="card"><span class="sp2"></span>' + E(S.busy) + "</div>";
@@ -149,10 +193,11 @@
           if (showCl && cl.byCat[g.k] && g.actual !== null && Math.abs(g.actual - cl.byCat[g.k].actual) >= 1) ws.push("<b>" + E(g.n) + ":</b> số tính lại hiện tại khác số đã chốt " + nf(g.actual - cl.byCat[g.k].actual) + " đ (dữ liệu nguồn hoặc bảng giá đã thay đổi sau khi chốt)."); });
         if (!S.res.hasOld) ws.push("Chưa nạp được dữ liệu <b>Số suất CTKM &amp; CTTL</b> của tháng này (On top, Shop sỉ, CK Shop sữa)." + (G("STAGE") ? " Đang có dữ liệu tải lên chưa lưu: hãy Lưu hoặc tải lại trang." : ""));
         if (S.view === "month" && !cl) ws.push("Tháng chưa chốt: số liệu là tạm tính và có thể thay đổi khi cập nhật dữ liệu.");
+        h += siPanel(gs);
         h += anPanel(gs);
         h += '<div class="wl">' + ws.map(function (x) { return '<div class="warn">' + x + "</div>"; }).join("") + "</div>";
       }
-      if (canEdit) h += adminPanels(cl);
+      if (canEdit) h += adminPanels(cl) + sinPanel();
     }
     sec.innerHTML = h;
   }
@@ -231,6 +276,8 @@
     var t = e.target;
     if (t.id === "m6m") { S.month = t.value; S.flash = ""; S.err = ""; compute(); }
     else if (t.id === "m6v") { S.view = t.value; S.flash = ""; compute(); }
+    else if (t.id === "m6sif" && t.files[0]) { var sf = t.files[0]; S.err = ""; readAoa(sf).then(function (aoa) { var sp = window.M6SI.parse(aoa); S.sinp = Object.assign(S.sinp || {}, { fileName: sf.name, p: sp }); S.open.m6sid = true; render(); }).catch(function (er) { S.err = "Không đọc được file Sell in: " + er.message; render(); }); }
+    else if (t.id === "m6sip" || t.id === "m6sii" || t.id === "m6sir") { S.sinp = Object.assign(S.sinp || {}, { plan: Number(String((q("#m6sip", sec) || {}).value || "").replace(/[^\d]/g, "")) || 0, incFoc: Number((q("#m6sii", sec) || {}).value) === 0 ? 0 : 1, retSign: Number((q("#m6sir", sec) || {}).value) === 1 ? 1 : -1 }); S.open.m6sid = true; render(); }
     else if (t.id === "m6f" && t.files[0]) { var f = t.files[0]; S.err = ""; S.flash = ""; readAoa(f).then(function (aoa) { var p = L.parseBudgetAoa(aoa); if (p.errors.length) { S.imp = { fileName: f.name, records: [], dry: { ok: false, errors: p.errors } }; render(); return; } S.imp = { fileName: f.name, records: p.records, dry: null }; render(); return post("ns.import", { records: p.records, fileName: f.name, dry: true }).then(function (d) { S.imp.dry = d; render(); }); }).catch(function (er) { S.err = "Không đọc được file: " + er.message; render(); }); }
   });
   sec.addEventListener("click", function (e) {
@@ -238,6 +285,7 @@
     if (b) {
       if (b.id === "m6r") { S.flash = ""; loadAll(true); } else if (b.id === "m6x" && S.res) exportAll();
       else if (b.id === "m6ok") doImport(S.imp && S.imp.dry && S.imp.dry.info && S.imp.dry.info.replacing > 0);
+      else if (b.id === "m6sis") saveSin();
       else if (b.id === "m6no") { S.imp = null; render(); } else if (b.id === "m6cs") saveCfg(); else if (b.id === "m6c1") closeMonth(); else if (b.id === "m6c2") reopen();
       else if (b.className === "m6ad" && S.res) drill(b.dataset.g);
       return;
@@ -254,7 +302,7 @@
   window.M6X = {
     ready: function () { return S.ns && S.loadedPin === pin() ? Promise.resolve(true) : loadAll(false).then(function () { return !!S.ns; }, function () { return false; }); },
     months: function () { return (S.months || []).slice().sort(); },
-    month: function (m) { return computeMonth(m).then(function (c) { return { month: m, groups: C.withBudget(c.res, budgetsOf(m)), suaCk: c.suaCk, hasOld: c.hasOld }; }); },
+    month: function (m) { return computeMonth(m).then(function (c) { var sv = sellinOf(c); return { month: m, groups: C.withBudget(c.res, budgetsOf(m)), suaCk: c.suaCk, hasOld: c.hasOld, sellin: sv.total, sellinPlan: sv.cfg ? Number(sv.cfg.plan) || 0 : 0 }; }); },
     restore: function (m) { return ensureOld(m); },
     clear: function () { S.cache = {}; GC = {}; }
   };
