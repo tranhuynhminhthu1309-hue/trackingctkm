@@ -189,7 +189,7 @@ function parse51(rows,errs){
     var g=N(r[c.g]),d=num(r[c.d]);
     if(g==="SUA TRAI CAY"){o.stc+=c.le>=0?num(r[c.le])/32:num(r[c.t])*36/32;o.stcd+=d} // quy về thùng 32 hộp: 320 hộp = 10 thùng
     else if(g==="KEM QUE"&&N(r[c.sp]).indexOf("78ML")>=0){o.k+=d;o.kq+=c.le>=0?num(r[c.le])/80:num(r[c.t])} // T12: 1 thùng Frozen 78ml = 80 cây
-    else if(g.indexOf("JELLY")>=0||g==="THACH"){o.jq+=num(r[c.t]);o.jd+=d} // T12 On top Jelly: thùng và doanh số Jelly
+    else if(g.indexOf("JELLY")>=0||g.indexOf("THACH")===0){o.jq+=num(r[c.t]);o.jd+=d} // T12 On top Jelly: thùng và doanh số Jelly
     else if(g==="THUC UONG VI SUA OPAO"){o.oa+=d;o.op+=d}
     else if(g==="THUC UONG ADCA"){o.oa+=d;o.ad+=d}
     else if(g.indexOf("SUA CHUA")===0){o.yo+=d;o.yq+=c.le>=0?num(r[c.le])/36:num(r[c.t])}}); // T12 On top Yogurt Drink: 1 thùng = 36 hộp // Yogurt: doanh số nhóm Sữa Chua Uống trong đơn (on top đơn từ 10 triệu)
@@ -242,10 +242,11 @@ function build(db,p51,L,ct,L4){
   ORD=Object.keys(p51.O).map(function(id){var o=p51.O[id];o.id=id;o.vk=V(o.v);
     if(SPLIT&&o.leg){var hs=Object.keys(o.codes).map(function(c){return N((CTG[c]||"")+" "+cname(o,c))}),ha=hs.some(function(t){return t.indexOf("ADCA")>=0}),ho=hs.some(function(t){return t.indexOf("OPAO")>=0});o.op=ha&&!ho?0:o.oa;o.ad=ho&&!ha?0:o.oa;o.leg=0} /*đơn lưu theo bản cũ chưa tách Opao / ADCA: tạm phân loại theo tên CTKM, tải lại file 5.1 và Lưu để có số chính xác*/var d=db[o.vk];o.k5=!!((d&&d.k5!=null)||(d&&d.k1==null&&is500(o.vk)));nn[o.mp]=o.np;return o});
   ORD.forEach(function(o){
-    (SPLIT?["stc","opao","adca"]:["stc","oa"]).forEach(function(p){var tc=topCodes(o,p),d={stc:o.stcd,oa:o.oa,opao:o.op,adca:o.ad}[p];if(tc.length&&d>0){var cv=ckv(o,tc);add(A,o.vk+"|"+p,d,cv);add(B,o.vk+"|"+o.mp+"|"+p,d,cv)}}); // STC, Opao + ADCA: đếm đơn có mã CTKM on top
-    var fk=o.k5?"k5":"k1";if((NEWM()?o.kq>=5:o.k>=(o.k5?5e5:1e6))&&progCodes(o,fk).length){var cf=ckv(o,progCodes(o,fk).map(function(y){return y[0]}));add(A,o.vk+"|"+fk,o.k,cf);add(B,o.vk+"|"+o.mp+"|"+fk,o.k,cf)}
-    if((NEWM()?o.yq>=(isMB(o)?5:10):o.yo>=1e7)&&topCodes(o,"yo").length){var cy=ckv(o,topCodes(o,"yo"));add(A,o.vk+"|yo",o.yo,cy);add(B,o.vk+"|"+o.mp+"|yo",o.yo,cy)} // Yogurt: đơn từ 10 triệu Yogurt có mã on top
-    if(NEWM()&&o.jq>=2&&topCodes(o,"jl").length){var jk=o.jq>=10?"j2":"jl",cj=ckv(o,topCodes(o,"jl"));add(A,o.vk+"|"+jk,o.jd,cj);add(B,o.vk+"|"+o.mp+"|"+jk,o.jd,cj)} // T12 Jelly: mức 1 = 2 đến dưới 10 thùng (CK 5%), mức 2 = từ 10 thùng (CK 10%); mỗi đơn chỉ vào 1 mức, CK theo BC 5.1
+    var NW=NEWM(); /* từ T12: đơn được tính vào on top khi BC 5.1 đã ghi tiền CK của mã on top đó (hệ thống đã xét đủ điều kiện từng mức: 5 / 10 thùng, từ 1 triệu, Miền Bắc...), không tự quy đổi lại số thùng */
+    (SPLIT?["stc","opao","adca"]:["stc","oa"]).forEach(function(p){var tc=topCodes(o,p),d={stc:o.stcd,oa:o.oa,opao:o.op,adca:o.ad}[p];if(NW&&d<=0)d=o.oa||o.stcd||0;if(tc.length&&(NW?ckv(o,tc)>0:d>0)){var cv=ckv(o,tc);add(A,o.vk+"|"+p,d,cv);add(B,o.vk+"|"+o.mp+"|"+p,d,cv)}}); // STC, Opao + ADCA: đếm đơn có mã CTKM on top
+    var fk=o.k5?"k5":"k1";if((NW?ckv(o,progCodes(o,fk).map(function(y){return y[0]}))>0:(o.k>=(o.k5?5e5:1e6)))&&progCodes(o,fk).length){var cf=ckv(o,progCodes(o,fk).map(function(y){return y[0]}));add(A,o.vk+"|"+fk,o.k,cf);add(B,o.vk+"|"+o.mp+"|"+fk,o.k,cf)}
+    if((NW?ckv(o,topCodes(o,"yo"))>0:o.yo>=1e7)&&topCodes(o,"yo").length){var cy=ckv(o,topCodes(o,"yo"));add(A,o.vk+"|yo",o.yo,cy);add(B,o.vk+"|"+o.mp+"|yo",o.yo,cy)} // Yogurt: đơn có mã on top
+    if(NW&&topCodes(o,"jl").length&&ckv(o,topCodes(o,"jl"))>0){var jc=topCodes(o,"jl"),cj=ckv(o,jc),jk=jlTier(o,jc,cj);add(A,o.vk+"|"+jk,o.jd,cj);add(B,o.vk+"|"+o.mp+"|"+jk,o.jd,cj)} // Jelly: mức theo % CK/ doanh số so với các mức ghi ở tên mã (5% = mức 1, 10% = mức 2); mỗi đơn chỉ vào 1 mức
     // Frozen 78ml: T12 mua đủ 5 thùng; trước T12 đơn từ 500K / 1 triệu
     if(hasCT)Object.keys(o.codes).forEach(function(c){if(!ct[c])um[c]=(um[c]||0)+1});
     if(!db[o.vk])unk[o.v]=1});
@@ -301,7 +302,7 @@ function kpi(t,rs,u){var s=sum(rs),pc=s.b?s.t/s.b:0,c=u==="cttl";
 /* Thẻ tổng On top: cộng doanh số và tiền chiết khấu của các chương trình On top theo bộ lọc đang chọn (không đổi công thức từng chương trình) */
 function otTotal(rs){var s=sum(rs),rt=s.d>0&&(s.c||!s.u)?s.c/s.d:0;
   return '<div class="k" id="kot"><h3>Tổng On top</h3><div class="big">'+(s.u&&!s.c?"Chưa tính":fmt(s.c)+' đ')+'</div><div class="row"><span>Tổng doanh số</span><b>'+fmt(s.d)+' đ</b></div><div class="row"><span>Tổng tiền chiết khấu</span><b>'+(s.u&&!s.c?"Chưa tính":fmt(s.c)+' đ')+'</b></div><div class="row"><span>Chiết khấu / doanh số</span><b>'+(s.d>0&&!(s.u&&!s.c)?(rt*100).toFixed(1)+'%':"—")+'</b></div><div class="row"><span>Tổng số đơn</span><b>'+fmt(s.t)+' đơn</b></div></div>'}
-function render(){applySua();var old=OLDR();var nw=NEWM();GL.k78=old?"On top Frozen 78ml (500K / 1 triệu tùy vùng)":nw?"On top Frozen 78ml (mua đủ 5 thùng, CK thêm 5%)":"On top Frozen 78ml (đơn từ 1 triệu, giảm 8%)";if(nw){GL.yo="On top Yogurt Drink (mua đủ 10 thùng, Miền Bắc 5 thùng, CK thêm 8%)";GL.stc="On top STC (mua đủ 10 thùng, Miền Bắc 5 thùng, CK thêm 8%)";GL.opao="On top Opao (mua đủ 10 thùng, Miền Bắc 5 thùng, CK thêm 8%)";GL.adca="On top ADCA (mua đủ 10 thùng, Miền Bắc 5 thùng, CK thêm 8%)"}GL.stc=old?"On top STC (mua đủ 5 thùng Sữa Trái Cây)":"On top STC (mua đủ 10 thùng Sữa Trái Cây, giảm 8%)";GL.opao=old?"On top Opao":"On top Opao (mua đủ 10 thùng, giảm 8%)";GL.adca=old?"On top ADCA":"On top ADCA (mua đủ 10 thùng, giảm 8%)";var ckc=function(r){return r.ck==null?"Chưa tính":fmt(r.ck)},ckg=function(s){return s.u&&!s.c?"Chưa tính":fmt(s.c)};var nm=MODE==="n",ct=SCREEN==="CTTL",rs=CUR=view(),k=base(ROWS,1),sb=$("#sst").children;$("#tbl").className="";$("#sst").hidden=nm;
+function render(){applySua();var old=OLDR();var nw=NEWM();GL.k78=old?"On top Frozen 78ml (500K / 1 triệu tùy vùng)":nw?"On top Frozen 78ml (mua đủ 5 thùng, CK thêm 5%)":"On top Frozen 78ml (đơn từ 1 triệu, giảm 8%)";if(nw){GL.yo="On top Yogurt Drink (mua đủ 10 thùng, Miền Bắc 5 thùng, CK thêm 8%)";GL.stc="On top STC (mua đủ 10 thùng, Miền Bắc 5 thùng, CK thêm 8%)";GL.opao="On top Opao (mua đủ 10 thùng, Miền Bắc 5 thùng, CK thêm 8%)";GL.adca="On top ADCA (mua đủ 10 thùng, Miền Bắc 5 thùng, CK thêm 8%)"}GL.stc=old?"On top STC (mua đủ 5 thùng Sữa Trái Cây)":"On top STC (mua đủ 10 thùng Sữa Trái Cây, giảm 8%)";GL.opao=old?"On top Opao":"On top Opao (mua đủ 10 thùng, giảm 8%)";GL.adca=old?"On top ADCA":"On top ADCA (mua đủ 10 thùng, giảm 8%)";Object.keys(GL).forEach(function(k){if(/^On top/.test(GL[k]))GL[k]=GL[k].replace(/\s*\(.*\)\s*$/,"")}); /* tên nhóm chỉ còn tên chương trình: mỗi nhóm có nhiều mức on top nên không ghi chú điều kiện */var ckc=function(r){return r.ck==null?"Chưa tính":fmt(r.ck)},ckg=function(s){return s.u&&!s.c?"Chưa tính":fmt(s.c)};var nm=MODE==="n",ct=SCREEN==="CTTL",rs=CUR=view(),k=base(ROWS,1),sb=$("#sst").children;$("#tbl").className="";$("#sst").hidden=nm;
   sb[2].textContent=ct?"Sắp đạt định biên":"Sắp đầy";sb[3].textContent=ct?"Đạt / vượt định biên":"Vượt định biên";
   var P=function(f){return k.filter(f)};
   $("#kpis").innerHTML=ct?kpi("CTTL Shop sỉ",P(function(r){return r.key==="si"}),"cttl")+kpi("CTTL Shop sữa",P(function(r){return r.key==="sua"}),"cttl"):
@@ -341,8 +342,12 @@ function suaTotals(){var cm=curMonth(),Q=[0,1,2].map(function(i){return cm.slice
   return{full:true,v:v,n:n}}
 function applySua(){var T=suaTotals();[ROWS,NR].forEach(function(L,i){L.forEach(function(r){if(r.key!=="sua")return;r.ck=T.full?((i?T.n[r.vk+"|"+r.mp]:T.v[r.vk])||0):null})})}
 function ckSum(o,codes){var t=0;codes.forEach(function(c){t+=(o.ck&&o.ck[c])||0});return t?fmt(t)+"đ":"—"}
+function jlTier(o,codes,ck){ /* mức Jelly: so tỷ lệ CK thực tế (CK / doanh số Jelly) với các mức % ghi trong tên mã CTKM; không có thì dùng số thùng (từ 10 thùng = mức 2) */
+  var rs=[];codes.forEach(function(c){(N(cname(o,c)).match(/\d+(?:[.,]\d+)?\s*%/g)||[]).forEach(function(x){var v=parseFloat(x.replace(",","."));if(rs.indexOf(v)<0)rs.push(v)})});rs.sort(function(a,b){return a-b});
+  if(rs.length>=2&&o.jd>0){var rt=ck/o.jd*100;return Math.abs(rt-rs[rs.length-1])<Math.abs(rt-rs[0])?"j2":"jl"}
+  return o.jq>=10?"j2":"jl"}
 function cname(o,c){return CT[c]||o.nm[c]||""}
-var isMB=function(o){var d=DBM&&DBM[o.vk];return !!d&&N(d.mien)==="MIEN BAC"};
+var isMB=function(o){var d=DBM&&DBM[o.vk];return !!d&&/^MIEN BAC( \d+)?$/.test(N(d.mien))}; /* "Miền Bắc 1", "Miền Bắc 2" đều thuộc Miền Bắc */
 function mbOk(o,c){var n=N(cname(o,c)); if(/(^|[^A-Z])MB\s*:/.test(n))return isMB(o); if(/TRU\s+MB/.test(n))return !isMB(o); return true} /* mã "MB: …" chỉ cho vùng thuộc Miền Bắc; "… TRỪ MB" cho các miền còn lại */
 function topCodes(o,key){return Object.keys(o.codes).filter(function(c){var g=N(CTG[c]||cname(o,c));if(key==="adca"||key==="opao")g=N((CTG[c]||"")+" "+cname(o,c));if(!g||!SG[key](g)||!mbOk(o,c))return false;
   if(key==="opao"||key==="adca"||key==="oa"){var nn_=N(cname(o,c)),ha_=nn_.indexOf("ADCA")>=0,ho_=nn_.indexOf("OPAO")>=0;if(ha_!==ho_&&key!=="oa")return key==="adca"?ha_:ho_} /* nhóm CTKM đôi khi ghi nhầm (mã ADCA nằm nhóm On top Opao): ưu tiên tên chương trình */
