@@ -70,7 +70,7 @@
     if (m) { var y = +m[3], a = +m[1], b = m[2] ? +m[2] : a; return { from: y + "-" + pad(a) + "-01", to: y + "-" + pad(b) + "-" + pad(lastDay(y, b)) }; }
     var y2 = +month.slice(0, 4), mm = +month.slice(5, 7); return { from: month + "-01", to: month + "-" + pad(lastDay(y2, mm)) };
   }
-  var KIND_BY_GROUP = [[/^BASI[CZ]\b/, "basic"], [/^CAN DATE\b/, "clear_date"]];
+  var KIND_BY_GROUP = [[/^BASIC\b/, "basic"], [/^CAN DATE\b/, "clear_date"], [/^NGANH (BANH|KEO)\b/, "snack"]];
   /** Đề xuất bảng cơ chế KM từ file CTKM tháng: Basic / Cận date bật sẵn, mua-X-tặng-Y của ngành khác nhập ở trạng thái TẮT. */
   function proposeMechanics(items, month) {
     var rows = [], skipped = [], errors = [];
@@ -82,7 +82,7 @@
       if (!mech) { if (kind === "other") { skipped.push(it); return; } errors.push({ line: it.line, msg: it.code + ": không đọc được 'mua X tặng Y' từ tên chương trình." }); return; }
       var d = parseDateRange(it.name, month), unit = mech.unit ? mech.unit.toLowerCase() : "";
       rows.push({ line: it.line, month: month, code: it.code, kind: kind, name: it.name, group: it.group, buy: mech.buy, gift: mech.gift, unit: unit,
-        factor: unit === "lốc" ? 4 : 1, from: d.from, to: d.to, prio: kind === "clear_date" ? 1 : 2, active: kind === "other" ? 0 : 1,
+        factor: unit === "lốc" ? 4 : 1, from: d.from, to: d.to, prio: kind === "clear_date" ? 1 : kind === "snack" ? 3 : 2, active: kind === "other" ? 0 : 1,
         note: unit === "lốc" ? "1 lốc = 4 hộp" : "" });
     });
     return { rows: rows, skipped: skipped, errors: errors };
@@ -114,20 +114,6 @@
     return str(v);
   }
 
-
-  /** File ngân sách được duyệt: Tháng | Nhóm ngân sách | Ngân sách được duyệt | Ghi chú (cột A có thể trống). Trả về records cho ns.import (server kiểm tra lại). */
-  function parseBudgetAoa(aoa) {
-    var hi = findHeader(aoa, ["THANG", "NHOM", "NGAN SACH"]);
-    if (hi < 0) return { records: [], errors: [{ line: 0, msg: "Không tìm thấy các cột Tháng / Nhóm ngân sách / Ngân sách được duyệt." }] };
-    var h = aoa[hi].map(norm), cm = colOf(h, ["THANG"]), cc = colOf(h, ["NHOM"]), cb = colOf(h, ["DUYET", "NGAN SACH"], cc + 1), cn = colOf(h, ["GHI CHU"]), recs = [];
-    if (cb < 0) cb = colOf(h, ["NGAN SACH"], cc + 1);
-    for (var i = hi + 1; i < aoa.length; i++) {
-      var r = aoa[i] || []; if (!str(r[cm]) && !str(r[cc]) && !str(r[cb])) continue;
-      var d = excelDate(r[cm]); recs.push({ line: i + 1, month: d.length >= 7 ? d.slice(0, 7) : d, cat: str(r[cc]), budget: typeof r[cb] === "number" ? r[cb] : str(r[cb]).replace(/[.,\s]/g, ""), note: cn >= 0 ? str(r[cn]) : "" });
-    }
-    return { records: recs, errors: [] };
-  }
-
-  root.M4LIB = { parseBudgetAoa: parseBudgetAoa, parsePriceAoa: parsePriceAoa, parseCtkmAoa: parseCtkmAoa, parseMechanic: parseMechanic, parseDateRange: parseDateRange, proposeMechanics: proposeMechanics, parseTemplateAoa: parseTemplateAoa, excelDate: excelDate, norm: norm, str: str };
+  root.M4LIB = { parsePriceAoa: parsePriceAoa, parseCtkmAoa: parseCtkmAoa, parseMechanic: parseMechanic, parseDateRange: parseDateRange, proposeMechanics: proposeMechanics, parseTemplateAoa: parseTemplateAoa, excelDate: excelDate, norm: norm, str: str };
   if (typeof module !== "undefined" && module.exports) module.exports = root.M4LIB;
 })(typeof window !== "undefined" ? window : globalThis);

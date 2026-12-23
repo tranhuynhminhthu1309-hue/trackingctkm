@@ -18,6 +18,7 @@
       { k: "basic", t: "CTKM Basic", kind: "km", km: "basic", m9: "basic" },
       { k: "ontop", t: "CTKM On top", kind: "old", tab: "CTKM", m9: "ontop" },
       { k: "candate", t: "CTKM Cận date", kind: "km", km: "clear_date", m9: "candate" },
+      { k: "snack", t: "CTKM Ngành bánh/kẹo", kind: "km", km: "snack" },
       { k: "hangmau", t: "Hàng mẫu", kind: "m7", m7: "hm" }] },
     { k: "si", t: "Shop sỉ", kind: "old", tab: "CTTL", chip: "si", m9: "si" },
     { k: "sua", t: "Shop sữa", sub: [

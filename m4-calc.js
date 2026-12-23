@@ -80,9 +80,9 @@
   function calc(lines, opts) {
     var month = opts.month, warnings = [], mechs = {}, order = [], bcMode = opts.source !== "formula", giftPrice = {};
     var known = {}, unkKm = {};
-    (opts.mechs || []).forEach(function (m) { if (m.month === month && m.code && !known[m.code]) known[m.code] = Number(m.active) ? (m.kind === "basic" || m.kind === "clear_date" ? "" : "loại “" + m.kind + "” (không phải Basic/Cận date)") : "đang Tắt"; });
+    (opts.mechs || []).forEach(function (m) { if (m.month === month && m.code && !known[m.code]) known[m.code] = Number(m.active) ? (m.kind === "basic" || m.kind === "clear_date" || m.kind === "snack" ? "" : "loại “" + m.kind + "” (không phải Basic/Cận date/Ngành bánh-kẹo)") : "đang Tắt"; });
     (opts.mechs || []).forEach(function (m) {
-      if (m.month !== month || !Number(m.active) || (m.kind !== "basic" && m.kind !== "clear_date")) return;
+      if (m.month !== month || !Number(m.active) || (m.kind !== "basic" && m.kind !== "clear_date" && m.kind !== "snack")) return;
       var f = Number(m.factor) || 1, req = Number(m.buy) * f, gift = Number(m.gift) * f;
       if (!(req > 0) || !(gift > 0)) { warnings.push({ level: "error", msg: m.code + ": cơ chế mua " + m.buy + " tặng " + m.gift + " không hợp lệ, bỏ qua." }); return; }
       mechs[m.code] = { code: m.code, kind: m.kind, name: m.name, group: m.group, buy: Number(m.buy), gift: Number(m.gift), unit: m.unit, factor: f, req: req, giftPer: gift, from: m.from || "", to: m.to || "", prio: Number(m.prio) || 9, mua: {}, nMua: 0 };
