@@ -170,7 +170,7 @@ var f2=function(v){return v.toLocaleString("vi-VN",{maximumFractionDigits:2})};
 var NR=[],ORD=[],L58=[],CT={},CTG={},CUR=[],DETH=[],DETA=[],UM=[];
 var SPLIT=false;
 var r4=function(x){return Math.round((x||0)*1e4)/1e4};
-var DYN={}; /* chương trình tự nhận diện từ file CTKM tháng: xk = CK Ngành bánh, xo = On top mới, xp = chờ kiểm tra */
+var DYN={};window.M4OT={snack:function(){return{month:curMonth(),rows:(window.ROWS||[]).filter(function(r){return r.loai==="NGANH"}),nrows:(window.NR||[]).filter(function(r){return r.loai==="NGANH"})}},ensure:function(m){var f=document.getElementById("fth");if(STAGE||!m||curMonth()===m&&ROWS.length)return Promise.resolve();return loadServer(m)}}; /* chương trình tự nhận diện từ file CTKM tháng: xk = CK Ngành bánh, xo = On top mới, xp = chờ kiểm tra */
 var NEWM=function(){var m=curMonth();return !!m&&m>="2026-12"}; /* từ T12: On top Frozen 78ml / Yogurt Drink tính theo thùng, thêm On top Jelly, mã "MB:" / "TRỪ MB" theo Miền */
 var NAMES={jl:"On top Jelly mức 1",j2:"On top Jelly mức 2",opao:"On top Opao",adca:"On top ADCA",yo:"On top Yogurt",k5:"On top Frozen 78ml ≥ 500K",k1:"On top Frozen 78ml ≥ 1 triệu",stc:"On top STC",oa:"On top Opao + ADCA",si:"CTTL Shop sỉ",sua:"CTTL Shop sữa"};
 function parse51(rows,errs){
@@ -261,9 +261,9 @@ function build(db,p51,L,ct,L4){
   GO=GO0.concat(Object.keys(DYN).sort(function(a,b){var o={xk:0,xo:1,xp:2};return(o[DYN[a].c]-o[DYN[b].c])||(a<b?-1:1)}));Object.keys(DYN).forEach(function(k){GL[k]=DYN[k].n});
   ROWS=[];Object.keys(db).forEach(function(v){["k5","k1","stc","oa","opao","adca","yo","jl","j2","si","sua"].concat(Object.keys(DYN)).forEach(function(p){
     var b=db[v][p],cl=p==="si"||p==="sua",x=cl?C[v+"|"+p]:A[v+"|"+p],a=x?(cl?Object.keys(x.kh).length:x.n):0;
-    var dk=cl&&RG[v+"|"+p]?Object.keys(RG[v+"|"+p]).length:0;if(b==null&&!a&&!dk)return;ROWS.push({dk:dk,mien:db[v].mien,vung:db[v].vung,vk:v,prog:NAMES[p],loai:cl?"CTTL":"CTKM",key:p,db:b||0,tt:a,ds:x?(cl?x.ds:x.d):0,ck:cl?(p==="si"?(x?x.c:0):undefined):(x?x.c:0)})})});
+    var dk=cl&&RG[v+"|"+p]?Object.keys(RG[v+"|"+p]).length:0;if(b==null&&!a&&!dk)return;ROWS.push({dk:dk,mien:db[v].mien,vung:db[v].vung,vk:v,prog:NAMES[p],loai:cl?"CTTL":LOAI(p),key:p,db:b||0,tt:a,ds:x?(cl?x.ds:x.d):0,ck:cl?(p==="si"?(x?x.c:0):undefined):(x?x.c:0)})})});
   NR=[];[[B,0],[CN,1]].forEach(function(z){Object.keys(z[0]).forEach(function(k){var s=k.split("|"),x=z[0][k],d=db[s[0]],cl=z[1];
-    NR.push({mien:d?d.mien:"",vung:d?d.vung:s[0],vk:s[0],mp:s[1],npn:nn[s[1]]||"",key:s[2],prog:NAMES[s[2]],loai:cl?"CTTL":"CTKM",tt:cl?Object.keys(x.kh).length:x.n,ds:cl?x.ds:x.d,ck:cl?(s[2]==="si"?x.c:undefined):x.c})})});
+    NR.push({mien:d?d.mien:"",vung:d?d.vung:s[0],vk:s[0],mp:s[1],npn:nn[s[1]]||"",key:s[2],prog:NAMES[s[2]],loai:cl?"CTTL":LOAI(s[2]),tt:cl?Object.keys(x.kh).length:x.n,ds:cl?x.ds:x.d,ck:cl?(s[2]==="si"?x.c:undefined):x.c})})});
   Object.keys(RGN).forEach(function(k){var s=k.split("|"),d=db[s[0]],n=Object.keys(RGN[k]).length,ex=NR.filter(function(r){return r.vk===s[0]&&r.mp===s[1]&&r.key===s[2]})[0];
     if(ex)ex.dk=n;else NR.push({mien:d?d.mien:"",vung:d?d.vung:s[0],vk:s[0],mp:s[1],npn:nn[s[1]]||"",key:s[2],prog:NAMES[s[2]],loai:"CTTL",tt:0,ds:0,dk:n,ck:s[2]==="si"?0:undefined})});
   NR.sort(function(a,b){return(a.vung+a.mp+a.prog).localeCompare(b.vung+b.mp+b.prog)});
@@ -288,14 +288,16 @@ function fillN(){}
 var SCREEN="CTKM",DETPRE="",L54=[];
 function base(src,noq){var m=$("#fm").value,v=$("#fv").value,q=noq?"":N($("#fq").value);
   return src.filter(function(r){
-    if(r.loai!==SCREEN||(m&&r.mien!==m)||(v&&r.vung!==v))return false;
+    if((r.loai!==SCREEN&&!(SCREEN==="CTKM"&&r.loai==="CHO"))||(m&&r.mien!==m)||(v&&r.vung!==v))return false;
     if(CHIP&&gc(r)!==CHIP)return false;
     if(q&&N([r.mien,r.vung,r.mp,r.npn,r.prog].join(" ")).indexOf(q)<0)return false;return true})}
 function fillP(){var C=SCREEN==="CTKM"?[["","Tất cả"],["k78","Frozen 78ml"],["stc","STC"]].concat(SPLIT?[["opao","Opao"],["adca","ADCA"],["yo","Yogurt"]].concat(NEWM()?[["jl","Jelly mức 1"],["j2","Jelly mức 2"]]:[]):[["oa","Opao + ADCA"]]):[["","Tất cả"],["si","Shop sỉ"],["sua","Shop sữa"]];
-  if(SCREEN==="CTKM")[["xk","CK Ngành bánh"],["xo","On top mới"],["xp","Chờ kiểm tra"]].forEach(function(x){if(Object.keys(DYN).some(function(k){return DYN[k].c===x[0]}))C.push(x)});
+  if(SCREEN==="CTKM")[["xo","On top mới"],["xp","Chờ kiểm tra"]].forEach(function(x){if(Object.keys(DYN).some(function(k){return DYN[k].c===x[0]}))C.push(x)});
   $("#chips").innerHTML=C.map(function(c){return '<button data-v="'+c[0]+'" class="'+(c[0]===CHIP?"on":"")+'">'+c[1]+'</button>'}).join("")}
 var GO=["k78","stc","oa","opao","adca","yo","jl","j2","si","sua"],GO0=GO.slice(),GL={jl:"On top Jelly mức 1 (mua từ 2 đến dưới 10 thùng, CK 5%)",j2:"On top Jelly mức 2 (mua từ 10 thùng, CK 10%)",yo:"On top Yogurt (đơn từ 10 triệu, giảm 8%)",opao:"On top Opao (mua đủ 10 thùng, giảm 8%)",adca:"On top ADCA (mua đủ 10 thùng, giảm 8%)",k78:"On top Frozen 78ml (đơn từ 1 triệu, giảm 8%)",stc:"On top STC (mua đủ 10 thùng Sữa Trái Cây, giảm 8%)",oa:"On top Opao + ADCA",si:"CTTL Shop sỉ",sua:"CTTL Shop sữa"};
 function gk(r){return r.key==="k5"||r.key==="k1"?"k78":r.key}
+/* CK Ngành bánh = loai "NGANH" (không vào On top / Dashboard, hiện ở màn CTKM Ngành bánh/kẹo); mã chưa phân loại = "CHO" (chỉ hiện ở màn On top, không cộng vào tổng) */
+function LOAI(p){var d=DYN[p];return d?(d.c==="xk"?"NGANH":d.c==="xp"?"CHO":"CTKM"):"CTKM"}
 function gc(r){var g=gk(r);return DYN[g]?DYN[g].c:g}
 function view(){var a=MODE==="n"?base(NR):base(ROWS);
   if(STF&&MODE==="v")a=a.filter(function(r){return st(r.db?r.tt/r.db:(r.tt?1:0))[0]===STF});
@@ -315,7 +317,7 @@ function render(){applySua();var old=OLDR();var nw=NEWM();GL.k78=old?"On top Fro
   sb[2].textContent=ct?"Sắp đạt định biên":"Sắp đầy";sb[3].textContent=ct?"Đạt / vượt định biên":"Vượt định biên";
   var P=function(f){return k.filter(f)};
   $("#kpis").innerHTML=ct?kpi("CTTL Shop sỉ",P(function(r){return r.key==="si"}),"cttl")+kpi("CTTL Shop sữa",P(function(r){return r.key==="sua"}),"cttl"):
-    kpi("On top Frozen 78ml",P(function(r){return gk(r)==="k78"}),"đơn")+kpi("On top STC",P(function(r){return r.key==="stc"}),"đơn")+(SPLIT?kpi("On top Opao",P(function(r){return r.key==="opao"}),"đơn")+kpi("On top ADCA",P(function(r){return r.key==="adca"}),"đơn")+kpi(NEWM()?"On top Yogurt Drink":"On top Yogurt",P(function(r){return r.key==="yo"}),"đơn")+(NEWM()?kpi("On top Jelly mức 1",P(function(r){return r.key==="jl"}),"đơn")+kpi("On top Jelly mức 2",P(function(r){return r.key==="j2"}),"đơn"):""):kpi("On top Opao + ADCA",P(function(r){return r.key==="oa"}),"đơn"))+(ct?"":otTotal(P(function(r){return gk(r)==="k78"||["stc","opao","adca","yo","jl","j2","oa"].indexOf(r.key)>=0||(DYN[r.key]&&DYN[r.key].c==="xo")})))+(ct?"":[["xk","CK Ngành bánh"],["xo","On top mới (tự nhận diện)"],["xp","Chờ kiểm tra (chưa phân loại)"]].map(function(x){var q=P(function(r){return DYN[r.key]&&DYN[r.key].c===x[0]});return q.length?dkpi(x[1],q):""}).join(""));
+    kpi("On top Frozen 78ml",P(function(r){return gk(r)==="k78"}),"đơn")+kpi("On top STC",P(function(r){return r.key==="stc"}),"đơn")+(SPLIT?kpi("On top Opao",P(function(r){return r.key==="opao"}),"đơn")+kpi("On top ADCA",P(function(r){return r.key==="adca"}),"đơn")+kpi(NEWM()?"On top Yogurt Drink":"On top Yogurt",P(function(r){return r.key==="yo"}),"đơn")+(NEWM()?kpi("On top Jelly mức 1",P(function(r){return r.key==="jl"}),"đơn")+kpi("On top Jelly mức 2",P(function(r){return r.key==="j2"}),"đơn"):""):kpi("On top Opao + ADCA",P(function(r){return r.key==="oa"}),"đơn"))+(ct?"":otTotal(P(function(r){return gk(r)==="k78"||["stc","opao","adca","yo","jl","j2","oa"].indexOf(r.key)>=0||(DYN[r.key]&&DYN[r.key].c==="xo")})))+(ct?"":[["xo","On top mới (tự nhận diện)"],["xp","Chờ kiểm tra (chưa phân loại)"]].map(function(x){var q=P(function(r){return DYN[r.key]&&DYN[r.key].c===x[0]});return q.length?dkpi(x[1],q):""}).join(""));
   $("#th").innerHTML=(nm?(ct?["NPP","Đăng ký","Đã duyệt","Tỷ lệ duyệt","Doanh số","Tiền chiết khấu"]:["NPP","Số đơn","Doanh số","Tiền chiết khấu"]):(ct?["Vùng","Định biên","Đăng ký","Đã duyệt","% sử dụng","Tỷ lệ duyệt","Doanh số","Tiền chiết khấu","Trạng thái"]:["Vùng","Định biên","Số đơn","Chênh lệch","% sử dụng","Doanh số","Tiền chiết khấu","Trạng thái"])).map(function(x){return '<th>'+x+'</th>'}).join("");
   var h="",last="",bt=function(i,n){return '<button class="lk" data-i="'+i+'">'+fmt(n)+'</button>'},rt=function(a,b){return b?Math.round(a/b*100)+"%":"—"},td=function(x){return '<td>'+x+'</td>'};
   rs.forEach(function(r,i){var g=gk(r);
@@ -935,7 +937,7 @@ $("#mnav").onclick=function(e){var b=e.target.closest("button");if(b)showM3(b.da
 afterLoad();
 })();
 </script>
-<script src="ui-kit.js?v=20261223a"></script><script src="m4-lib.js?v=20261223a"></script>
-<script src="m4-calc.js?v=20261223a"></script><script src="m4.js?v=20261223a"></script><script src="m4km.js?v=20261223a"></script><script src="m6-sellin.js?v=20261217a"></script><script src="m6-calc.js?v=20261223a"></script><script src="m6-budget.js?v=20261223a"></script>
-<script src="m7-calc.js?v=20261223a"></script>
-<script src="m7.js?v=20261223a"></script><script src="m9-charts.js?v=20261223a"></script><script src="m9-calc.js?v=20261223a"></script><script src="m9-trend.js?v=20261223a"></script><script src="m8-npp.js?v=20261223a"></script><script src="m5-nav.js?v=20261223a"></script><script src="m5-share.js?v=20261223a"></script></main></body></html>
+<script src="ui-kit.js?v=20261223b"></script><script src="m4-lib.js?v=20261223b"></script>
+<script src="m4-calc.js?v=20261223b"></script><script src="m4.js?v=20261223b"></script><script src="m4km.js?v=20261223b"></script><script src="m6-sellin.js?v=20261217a"></script><script src="m6-calc.js?v=20261223b"></script><script src="m6-budget.js?v=20261223b"></script>
+<script src="m7-calc.js?v=20261223b"></script>
+<script src="m7.js?v=20261223b"></script><script src="m9-charts.js?v=20261223b"></script><script src="m9-calc.js?v=20261223b"></script><script src="m9-trend.js?v=20261223b"></script><script src="m8-npp.js?v=20261223b"></script><script src="m5-nav.js?v=20261223b"></script><script src="m5-share.js?v=20261223b"></script></main></body></html>

@@ -83,7 +83,24 @@
     if (canEdit()) h += calcPanel();
     if (!run) h += '<div class="card empty">Chưa có kết quả tính cho ' + (S.month ? "tháng " + E(S.month) : "tháng nào") + "." + (canEdit() ? " Tải file BC 5.1 ở khung “Tính từ BC 5.1” phía trên." : " Vui lòng liên hệ Trade để cập nhật.") + "</div>";
     else h += dash(run);
+    if (S.kind === "snack") h += ckSnack();
     sec.innerHTML = h;
+  }
+  /* CK Ngành bánh/kẹo (chiết khấu %): lấy từ số liệu On top đã lưu của cùng tháng, tách riêng khỏi Basic/On top/Dashboard */
+  function ckSnack() {
+    var O = window.M4OT; if (!O) return "";
+    var x = O.snack();
+    if (S.month && x.month !== S.month && S.otFor !== S.month) { S.otFor = S.month; O.ensure(S.month).then(function () { render(); }, function () {}); }
+    var by = {}, t = { tt: 0, ds: 0, ck: 0 };
+    x.rows.forEach(function (r) {
+      if (S.f.mien && r.mien !== S.f.mien) return; if (S.f.vung && r.vung !== S.f.vung) return;
+      var b = by[r.key] || (by[r.key] = { name: r.prog, tt: 0, ds: 0, ck: 0 }); b.tt += r.tt; b.ds += r.ds; b.ck += r.ck || 0; t.tt += r.tt; t.ds += r.ds; t.ck += r.ck || 0;
+    });
+    var ks = Object.keys(by).sort(), h = '<h3 style="margin:18px 0 6px;font-size:16px">CK Ngành bánh/kẹo (chiết khấu %)</h3><p class="sub" style="margin-bottom:8px">Tiền CK theo BC 5.1, tính riêng, không cộng vào CTKM Basic, On top và Dashboard ngân sách. Tháng ' + E(x.month || S.month) + ".</p>";
+    if (!ks.length) return h + '<div class="card empty">Chưa có số CK Ngành bánh/kẹo cho tháng này (cần tải file CTKM + BC 5.1 ở màn CTKM On top rồi Lưu).</div>';
+    return h + '<div class="tw"><table class="kt"><thead><tr><th>Chương trình</th><th class="n">Lượt đơn</th><th class="n">Doanh số hàng bán của mã (đ)</th><th class="n">Tiền CK (đ)</th></tr></thead><tbody>' +
+      ks.map(function (k) { var b = by[k]; return "<tr><td>" + E(b.name) + '</td><td class="n">' + nf(b.tt) + '</td><td class="n">' + nf(Math.round(b.ds)) + '</td><td class="n">' + nf(Math.round(b.ck)) + "</td></tr>"; }).join("") +
+      '<tr class="gh"><td>Tổng CK Ngành bánh/kẹo</td><td class="n">' + nf(t.tt) + '</td><td class="n">' + nf(Math.round(t.ds)) + '</td><td class="n">' + nf(Math.round(t.ck)) + "</td></tr></tbody></table></div>";
   }
   function filterBar() {
     var d = S.data, ag = d.agg.filter(function (r) { return r.kind === S.kind; }), mi = {}, vu = {};
