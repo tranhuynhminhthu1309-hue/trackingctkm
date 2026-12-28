@@ -58,7 +58,7 @@
     return { has: any, total: any ? total : null, mts: r2(t.MTS), foc: r2(t.FOC), ret: r2(ret), incFoc: cfg.incFoc, retSign: cfg.retSign, byOffice: list(byOff), byGroup: list(byGrp) };
   }
   /** Phân tích chi phí / sell in theo nhóm ngân sách. groups = kết quả withBudget; sell = Sell in thực tế; plan = Sell in kế hoạch.
-   *  % CP kế hoạch = ngân sách duyệt ÷ Sell in kế hoạch; % CP thực tế = thực chi ÷ Sell in thực tế; +/- = chênh lệch điểm %; Vượt khi % CP thực tế cao hơn kế hoạch quá 0,1 điểm %. */
+   *  % CP kế hoạch = ngân sách duyệt ÷ Sell in kế hoạch; % CP thực tế = thực chi ÷ Sell in thực tế; +/- = chênh lệch điểm %; Vượt = thực chi lớn hơn ngân sách duyệt; "Tỷ lệ cao hơn KH" = thực chi chưa vượt ngân sách nhưng % CP thực tế cao hơn kế hoạch quá 0,1 điểm %. */
   function analysis(groups, sell, plan) {
     var rows = [], tb = null, ta = null, any = false;
     (groups || []).forEach(function (g) {
@@ -66,11 +66,11 @@
       var b = g.budget === null || g.budget === undefined ? null : Number(g.budget), a = g.actual === null || g.actual === undefined || g.level === "missing" ? null : Number(g.actual);
       var pp = b !== null && plan > 0 ? b / plan : null, ap = a !== null && sell > 0 ? a / sell : null, d = pp !== null && ap !== null ? (ap - pp) * 100 : null;
       if (b !== null) tb = (tb || 0) + b; if (a !== null) { ta = (ta || 0) + a; any = true; }
-      var why = ""; if (d !== null && Math.round(d * 10) / 10 > 0.1) { var dv = (g.drivers || []).filter(function (x) { return x.rows && x.rows.length; })[0]; if (dv) why = "Chủ yếu do: " + dv.rows.slice().sort(function (x, y) { return y.cur - x.cur; }).slice(0, 2).map(function (x) { return x.key; }).join(", "); }
-      rows.push({ k: g.k, n: g.n, budget: b, actual: a, planPct: pp, actPct: ap, delta: d, over: d === null ? null : Math.round(d * 10) / 10 > 0.1, why: why });
+      var hi = d !== null && Math.round(d * 10) / 10 > 0.1, ov = a === null || b === null ? null : a > b + 0.5, why = ""; if (ov || (ov === null && hi)) { var dv = (g.drivers || []).filter(function (x) { return x.rows && x.rows.length; })[0]; if (dv) why = "Chủ yếu do: " + dv.rows.slice().sort(function (x, y) { return y.cur - x.cur; }).slice(0, 2).map(function (x) { return x.key; }).join(", "); }
+      rows.push({ k: g.k, n: g.n, budget: b, actual: a, planPct: pp, actPct: ap, delta: d, over: ov, rateHi: hi, why: why });
     });
     var tpp = tb !== null && plan > 0 ? tb / plan : null, tap = any && sell > 0 ? ta / sell : null, td = tpp !== null && tap !== null ? (tap - tpp) * 100 : null;
-    return { rows: rows, total: { budget: tb, actual: any ? ta : null, planPct: tpp, actPct: tap, delta: td, over: td === null ? null : Math.round(td * 10) / 10 > 0.1 }, sell: sell, plan: plan || 0 };
+    return { rows: rows, total: { budget: tb, actual: any ? ta : null, planPct: tpp, actPct: tap, delta: td, over: !any || tb === null ? null : ta > tb + 0.5, rateHi: td === null ? false : Math.round(td * 10) / 10 > 0.1 }, sell: sell, plan: plan || 0 };
   }
   var API = { N: N, parse: parse, calc: calc, analysis: analysis, monthOf: monthOf, DEFAULT_CFG: DEFAULT_CFG };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.M6SI = API;
