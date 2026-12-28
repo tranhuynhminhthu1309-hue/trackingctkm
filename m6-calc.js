@@ -127,7 +127,7 @@
     if (!run) return null;
     var pfx = "CD|", ds = 0, md = {}, mc = {}, grp = {}; (prices || []).forEach(function (p) { if (p.sku && p.group && !grp[p.sku]) grp[p.sku] = p.group; });
     (agg || []).forEach(function (x) {
-      if (x.lv === "ds") { var cd = String(x.code).indexOf(pfx) === 0; if ((kind === "clear_date") !== cd) return; var g = cd ? String(x.code).slice(pfx.length) : x.code; ds += Number(x.sales) || 0; md[g] = (md[g] || 0) + (Number(x.sales) || 0); }
+      if (x.lv === "ds") { var cd = String(x.code).indexOf(pfx) === 0; if (String(x.code).indexOf("SN|") === 0) return; if ((kind === "clear_date") !== cd) return; var g = cd ? String(x.code).slice(pfx.length) : x.code; ds += Number(x.sales) || 0; md[g] = (md[g] || 0) + (Number(x.sales) || 0); }
       else if (x.lv === "sku" && x.kind === kind) { var gg = grp[x.key] || "(Chưa có nhóm hàng)"; mc[gg] = (mc[gg] || 0) + (Number(x.amount) || 0); }
     });
     return { ds: ds > 0 ? rnd(ds) : null, mixDs: mixList(md), mixCost: mixList(mc), unit: "đ", kh: null };

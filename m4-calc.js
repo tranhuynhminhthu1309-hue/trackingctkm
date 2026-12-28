@@ -26,7 +26,7 @@
   /* Doanh số chỉ tính cho Frozen (Sản Phẩm Đông Lạnh), Sữa (Thức Uống Dinh Dưỡng) và Jelly (Thạch) theo cột "Ngành Hàng" của BC 5.1. Muốn thêm/bớt ngành thì sửa danh sách này. */
   var DS_NGANH = { "SAN PHAM DONG LANH": 1, "THUC UONG DINH DUONG": 1, "THACH": 1 };
   /* Doanh số của các đơn Cận date: backend chỉ nhận dòng doanh số loại "all", nên lưu dưới dạng loại "all" nhưng mã nhóm hàng có tiền tố "CD|" (CD_PFX). Phần hiển thị tách theo tiền tố này. */
-  var CD_PFX = "CD|";
+  var CD_PFX = "CD|", SN_PFX = "SN|"; /* SN| = doanh số hàng bán ngành bánh/kẹo (ngoài Frozen/Sữa/Jelly): chỉ hiện ở màn CTKM Ngành bánh/kẹo, không vào Basic/Cận date/Dashboard */
   var STORE_CD_DS = true;
   var KIND = { "HANG BAN": "sale", "KH TRA HANG BAN": "ret", "HANG KM": "km", "KH TRA HANG KM": "kmret" };
   function parseBc51(aoa) {
@@ -183,17 +183,17 @@
     var DS = {}, dsOrd = {}, dsNoOrig = 0, dsOut = 0, dsNoDate = 0;
     function dsAdd(kind, l, o, d, npp, nm, vg) {
       var g = l.grp || "(Chưa có nhóm hàng)", k = kind + "\t" + npp + "\t" + g, a = DS[k];
-      if (!a) { var mien = regions[norm(vg)] || ""; if (!mien) unRegion[vg] = 1; a = DS[k] = { month: month, lv: "ds", code: (kind === "clear_date" ? CD_PFX : "") + g, kind: "all", key: npp, name: nm, vung: vg, mien: mien, orders: 0, suat: 0, giftQty: 0, amount: 0, sysQty: 0, missQty: 0, diffOrders: 0, sales: 0, salesQty: 0 }; }
+      if (!a) { var mien = regions[norm(vg)] || ""; if (!mien) unRegion[vg] = 1; a = DS[k] = { month: month, lv: "ds", code: (kind === "clear_date" ? CD_PFX : kind === "snack" ? SN_PFX : "") + g, kind: "all", key: npp, name: nm, vung: vg, mien: mien, orders: 0, suat: 0, giftQty: 0, amount: 0, sysQty: 0, missQty: 0, diffOrders: 0, sales: 0, salesQty: 0 }; }
       a.sales += l.amt; a.salesQty += l.qty; if (l.kind === "sale" && !dsOrd[k + "\t" + o]) { dsOrd[k + "\t" + o] = 1; a.orders++; }
     }
     lines.forEach(function (l) {
       if (l.kind !== "sale" && l.kind !== "ret") return;
-      if (hasNganh && !DS_NGANH[norm(l.ngh)]) return;
+      var isSn = hasNganh && !DS_NGANH[norm(l.ngh)];
       var o = ordOf(l), mt = meta[o]; if (l.kind === "ret" && !mt) dsNoOrig++;
       var d = mt ? mt.date : l.date, npp = mt ? mt.npp : l.npp, nm = mt ? mt.nppName : l.nppName, vg = mt ? mt.vung : l.vung;
       if (!d) { dsNoDate++; return; } if (d.slice(0, 7) !== month) { dsOut++; return; }
-      dsAdd("all", l, o, d, npp, nm, vg);
-      if (STORE_CD_DS && cdOrd[o]) dsAdd("clear_date", l, o, d, npp, nm, vg);
+      dsAdd(isSn ? "snack" : "all", l, o, d, npp, nm, vg);
+      if (!isSn && STORE_CD_DS && cdOrd[o]) dsAdd("clear_date", l, o, d, npp, nm, vg);
     });
     Object.keys(DS).forEach(function (k) { DS[k].sales = Math.round(DS[k].sales); DS[k].salesQty = Math.round(DS[k].salesQty); });
     var dsRows = Object.keys(DS).sort().map(function (k) { return DS[k]; }); agg = agg.concat(dsRows);

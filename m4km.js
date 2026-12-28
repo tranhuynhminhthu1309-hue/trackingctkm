@@ -59,13 +59,14 @@
   function progName(code) { var c = (S.cfg || []).filter(function (x) { return x.code === code && x.month === S.month; })[0]; return c ? c.name : ""; }
   function rule(c) { return c ? "Mua " + c.buy + " tặng " + c.gift + (c.unit ? " " + c.unit : "") + (Number(c.factor) > 1 ? " (1 " + c.unit + " = " + c.factor + " lẻ)" : "") : ""; }
   function dsKind() { return S.kind === "clear_date" ? "clear_date" : "all"; }
-  function dsScope() { return S.kind === "clear_date" ? "Frozen, Sữa, Jelly của các đơn có mã Cận date" : "Frozen, Sữa, Jelly"; }
+  function dsScope() { return S.kind === "snack" ? "Bánh, kẹo, snack, combo… (ngoài Frozen, Sữa, Jelly)" : S.kind === "clear_date" ? "Frozen, Sữa, Jelly của các đơn có mã Cận date" : "Frozen, Sữa, Jelly"; }
   function isCd(r) { return String(r.code).indexOf("CD|") === 0; }
-  function dsAll() { if (S.kind === "snack") return []; return (S.data ? S.data.agg : []).filter(function (r) { return r.lv === "ds" && (S.kind === "clear_date" ? isCd(r) : !isCd(r)); }); }
-  function dsPrev(R) { var o = { sales: 0, qty: 0 }, m = {}; R.agg.forEach(function (r) { if (r.lv === "ds" && !isCd(r)) { o.sales += r.sales; o.qty += r.salesQty; m[r.code] = 1; } }); o.ng = Object.keys(m).length; return o; }
+  function isSn(r) { return String(r.code).indexOf("SN|") === 0; }
+  function dsAll() { return (S.data ? S.data.agg : []).filter(function (r) { return r.lv === "ds" && (S.kind === "clear_date" ? isCd(r) : S.kind === "snack" ? isSn(r) : !isCd(r) && !isSn(r)); }); }
+  function dsPrev(R) { var o = { sales: 0, qty: 0 }, m = {}; R.agg.forEach(function (r) { if (r.lv === "ds" && !isCd(r) && !isSn(r)) { o.sales += r.sales; o.qty += r.salesQty; m[r.code] = 1; } }); o.ng = Object.keys(m).length; return o; }
   function hasDs() { return dsAll().length > 0; }
   function dsRows() { return dsAll().filter(function (r) { return (!S.f.mien || r.mien === S.f.mien) && (!S.f.vung || r.vung === S.f.vung); }); }
-  function dsGroups() { var m = {}; dsRows().forEach(function (r) { var kc = String(r.code).replace(/^CD\|/, ""), a = m[kc] = m[kc] || { key: kc, sales: 0, salesQty: 0 }; a.sales += r.sales; a.salesQty += r.salesQty; }); return Object.keys(m).map(function (k) { return m[k]; }); }
+  function dsGroups() { var m = {}; dsRows().forEach(function (r) { var kc = String(r.code).replace(/^(CD|SN)\|/, ""), a = m[kc] = m[kc] || { key: kc, sales: 0, salesQty: 0 }; a.sales += r.sales; a.salesQty += r.salesQty; }); return Object.keys(m).map(function (k) { return m[k]; }); }
   var pct = function (a, b) { return b > 0 ? (a / b * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + "%" : "–"; };
   function filtering() { return !!(S.f.mien || S.f.vung || S.f.q); }
   function totals(rows) { var t = ZERO(); rows.forEach(function (r) { add(t, r); }); t.npp = group(rows.filter(function (r) { return r.giftQty > 0; }), function (r) { return r.key; }).length; return t; }
@@ -118,7 +119,7 @@
     var diff = T.giftQty - T.sysQty;
     var dsr = dsRows(), sales = dsr.reduce(function (a, r) { return a + r.sales; }, 0), sqty = dsr.reduce(function (a, r) { return a + r.salesQty; }, 0), okDs = hasDs();
     h += '<div class="kpis">' +
-      kpi(S.kind === "clear_date" ? "Doanh số đơn Cận date (đ)" : "Doanh số tổng (đ)", okDs ? nf(sales) : "–", "SL bán (sản phẩm lẻ)", okDs ? nf(sqty) : "–", "Hàng KM / doanh số", okDs && !S.f.q ? pct(T.amount, sales) : "–") +
+      kpi(S.kind === "clear_date" ? "Doanh số đơn Cận date (đ)" : S.kind === "snack" ? "Doanh số hàng bán ngành bánh/kẹo (đ)" : "Doanh số tổng (đ)", okDs ? nf(sales) : "–", "SL bán (sản phẩm lẻ)", okDs ? nf(sqty) : "–", "Hàng KM / doanh số", okDs && !S.f.q ? pct(T.amount, sales) : "–") +
       kpi("Giá trị hàng KM (đ)", nf(T.amount), "SL hàng KM", nf(T.giftQty), "Số NPP", nf(T.npp)) +
       kpi("Số đơn có hàng KM", nf(T.orders), "Số suất", nf(T.suat), "Số chương trình có đơn", nf(pgm.filter(function (p) { return p.giftQty > 0; }).length) + "/" + nf(mechs().length || pgm.length)) +
       '<div class="k"><h3>Đối chiếu số hàng KM hệ thống</h3><div class="big">' + (diff === 0 && T.diffOrders === 0 ? '<span class="pill s0">Khớp 100%</span>' : '<span class="pill s1">Lệch ' + nf(Math.abs(diff)) + " SP</span>") + '</div><div class="row"><span>Hệ thống</span><b>' + nf(T.sysQty) + '</b></div><div class="row"><span>Đơn lệch</span><b>' + nf(T.diffOrders) + "</b></div></div></div>";
