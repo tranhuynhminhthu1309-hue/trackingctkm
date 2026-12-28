@@ -36,7 +36,7 @@
     h = aoa[hi].map(norm);
     var col = function (keys) { for (var k = 0; k < keys.length; k++) { var j = h.indexOf(keys[k]); if (j >= 0) return j; } return -1; };
     var c = { no: col(["SO DON HANG"]), orig: col(["SO DON HANG GOC"]), sku: col(["MA SAN PHAM"]), name: col(["TEN SAN PHAM"]), kind: col(["LOAI HANG"]), qty: col(["TONG SO LUONG LE"]), codes: col(["MA KHUYEN MAI"]),
-      ctn: col(["TEN CTKM"]), date: col(["NGAY DAT HANG"]), grp: col(["NHOM HANG"]), ngh: col(["NGANH HANG"]), amt: col(["DOANH SO"]), npp: col(["MA NPP"]), nppName: col(["TEN NPP"]), vung: col(["TEN VUNG"]), kh: col(["MA KH"]), khName: col(["TEN KH"]) };
+      ctn: col(["TEN CTKM"]), date: col(["NGAY DAT HANG"]), grp: col(["NHOM HANG"]), ngh: col(["NGANH HANG"]), amt: col(["DOANH SO"]), npp: col(["MA NPP"]), nppName: col(["TEN NPP"]), vung: col(["TEN VUNG"]), mien: col(["TEN MIEN"]), kh: col(["MA KH"]), khName: col(["TEN KH"]) };
     var need = { no: "Số Đơn Hàng", sku: "Mã Sản Phẩm", kind: "Loại Hàng", qty: "Tổng Số Lượng Lẻ", codes: "Mã Khuyến Mãi", date: "Ngày Đặt Hàng", npp: "Mã NPP", vung: "Tên vùng" }, errors = [];
     Object.keys(need).forEach(function (k) { if (c[k] < 0) errors.push({ line: hi + 1, msg: "Thiếu cột \"" + need[k] + "\"." }); });
     if (errors.length) return { lines: [], errors: errors };
@@ -50,7 +50,7 @@
       var codes = str(x[c.codes]).split(/[,;]/).map(str).filter(Boolean);
       var am = c.amt >= 0 ? num(x[c.amt]) : 0;
       lines.push({ line: r + 1, no: str(x[c.no]), amt: isNaN(am) ? 0 : am, grp: c.grp >= 0 ? str(x[c.grp]) : "", ngh: c.ngh >= 0 ? str(x[c.ngh]) : "", orig: c.orig >= 0 ? str(x[c.orig]) : "", sku: str(x[c.sku]), name: c.name >= 0 ? str(x[c.name]) : "", ctn: (kd === "km" || kd === "kmret") && c.ctn >= 0 ? str(x[c.ctn]) : "", kind: kd, qty: q, codes: codes, date: dt,
-        npp: str(x[c.npp]), nppName: c.nppName >= 0 ? str(x[c.nppName]) : "", vung: str(x[c.vung]), kh: c.kh >= 0 ? str(x[c.kh]) : "", khName: c.khName >= 0 ? str(x[c.khName]) : "" });
+        npp: str(x[c.npp]), nppName: c.nppName >= 0 ? str(x[c.nppName]) : "", vung: str(x[c.vung]), mien: c.mien >= 0 ? str(x[c.mien]) : "", kh: c.kh >= 0 ? str(x[c.kh]) : "", khName: c.khName >= 0 ? str(x[c.khName]) : "" });
     }
     var w = [];
     if (c.ngh < 0) w.push({ level: "warn", msg: "File thiếu cột \"Ngành Hàng\": doanh số đang tính cho tất cả ngành hàng, chưa lọc riêng Frozen / Sữa / Jelly." });
@@ -119,7 +119,13 @@
     });
 
     // 2) Tính từng (đơn, chương trình)
-    var rows = [], miss = {}, regions = opts.regions || {}, unRegion = {}, noPrice = {};
+    var rows = [], miss = {}, regions0 = opts.regions || {}, unRegion = {}, noPrice = {}, regFromBc = {}, regions = {};
+    /* Miền: ưu tiên bảng Định biên (vùng -> miền); vùng chưa có trong Định biên thì đối chiếu cột "Tên miền" của chính BC 5.1 (cùng báo cáo, cùng vùng) và chuẩn hóa tên theo cách gọi miền đang dùng trong Định biên. */
+    (function () { var canon = {}; Object.keys(regions0).forEach(function (k) { var v = regions0[k]; if (v && !canon[norm(v)]) canon[norm(v)] = v; });
+      function nice(n) { var t = String(n || "").trim(); if (!t) return ""; if (canon[norm(t)]) return canon[norm(t)]; return t.toLowerCase().replace(/(^|\s)(\S)/g, function (m, a, b) { return a + b.toUpperCase(); }).replace(/\bTp\b/, "TP").replace(/\bHcm\b/, "HCM"); }
+      Object.keys(regions0).forEach(function (k) { regions[k] = regions0[k]; });
+      lines.forEach(function (l) { var k = norm(l.vung); if (k && l.mien && !regions[k] && !regFromBc[k]) regFromBc[k] = nice(l.mien); });
+      Object.keys(regFromBc).forEach(function (k) { regions[k] = regFromBc[k]; }); })();
     var keys = {}; Object.keys(groups).forEach(function (k) { keys[k] = 1; }); Object.keys(sys).forEach(function (k) { keys[k] = 1; });
     Object.keys(keys).sort().forEach(function (k) {
       var p = k.split("\t"), o = p[0], c = p[1], m = mechs[c], mt = meta[o]; if (!mt) return;
@@ -213,7 +219,8 @@
     if (multi) warnings.push({ level: "info", msg: multi + " dòng thuộc nhiều chương trình Basic/Cận date cùng SKU: chỉ tính cho chương trình ưu tiên cao hơn." });
     if (outMonth) warnings.push({ level: "info", msg: outMonth + " (đơn, chương trình) có Ngày đặt hàng ngoài tháng " + month + ", không tính vào tháng này." });
     if (skipDate) warnings.push({ level: "warn", msg: skipDate + " (đơn, chương trình) bị bỏ qua do không có Ngày đặt hàng." });
-    var ur = Object.keys(unRegion); if (ur.length) warnings.push({ level: "warn", msg: "Vùng chưa có trong bảng Định biên nên chưa gán được Miền: " + ur.slice(0, 8).join(", ") + (ur.length > 8 ? "…" : "") + "." });
+    var ur = Object.keys(unRegion); if (ur.length) warnings.push({ level: "warn", msg: "Vùng chưa gán được Miền (không có trong Định biên và BC 5.1 không có cột Tên miền): " + ur.slice(0, 8).join(", ") + (ur.length > 8 ? "…" : "") + "." });
+    var fb = Object.keys(regFromBc); if (fb.length) warnings.push({ level: "info", msg: "Miền của các vùng chưa có trong Định biên được lấy theo cột Tên miền của BC 5.1: " + fb.map(function (k) { return k + " → " + regFromBc[k]; }).join("; ") + "." });
     var S = { orders: 0, suat: 0, giftQty: 0, amount: 0, sysQty: 0, diffOrders: 0, missOrders: 0, programs: order.length, sales: 0, salesQty: 0 };
     dsRows.forEach(function (r) { S.sales += r.sales; S.salesQty += r.salesQty; }); /* gồm cả dòng doanh số đơn Cận date (tiền tố CD|) để khớp bước kiểm tra tổng khi lưu */
     if (dsNoOrig) warnings.push({ level: "info", msg: dsNoOrig + " dòng trả hàng không tìm thấy đơn gốc trong file: doanh số trừ theo ngày của chính dòng trả hàng." });

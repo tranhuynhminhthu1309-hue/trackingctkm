@@ -161,13 +161,13 @@
     (rows || []).forEach(function (r) {
       var k = (r.ma || r.ten) + "|" + (r.npp || ""), g = by[k];
       if (!g) { g = by[k] = { ma: r.ma, ten: r.ten, mien: r.mien, vung: r.vung, npp: r.npp, nppTen: r.nppTen, tinh: r.tinh, buoi: 0, thung: 0, buoiDat: 0, thungDat: 0, soDiem: 0, base: 0, vatDung: 0, kpi: 0, total: 0, high: false, ss: [] }; g._d = {}; order.push(k); }
-      var txt = r.tinh || [r.vung, r.nppTen].filter(Boolean).join(" "), hi = areaHit(txt, cfg.areas); if (!r.tinh) noArea++; if (hi) g.high = true;
+      var hi = areaHit(r.vung || r.tinh || r.nppTen, cfg.areas); /* mức cao xét theo VÙNG (Hà Nội 1, Hà Nội 2, TP Hồ Chí Minh 1, 2), không xét Tỉnh; chỉ khi dòng không có Vùng mới dùng Tỉnh/Tên NPP */ if (!r.vung) noArea++; if (hi) g.high = true;
       var th = pgThung(r), b = Number(r.buoi) || 0, rate = hi ? cfg.high : cfg.base, dat = b > 0 && th >= kmin - 1e-9 && th > 0, kp = dat ? r4(b * th * krate) : 0, dk = r.diem || r.diemTen;
       g.buoi += b; g.thung = r4(g.thung + b * th); g.base = r4(g.base + b * rate); g.kpi = r4(g.kpi + kp); if (dat) { g.buoiDat += b; g.thungDat = r4(g.thungDat + b * th); }
       if (dk) g._d[norm(dk)] = 1; else if (b > 0) noDiem++;
       g.ss.push({ ngay: r.ngay, diem: r.diem, diemTen: r.diemTen, buoi: b, thung: th, dat: dat, kpi: kp, rate: rate });
     });
-    if (noArea) warnings.push({ level: "warn", msg: noArea + " dòng không có cột Tỉnh nên khu vực mức cao (Hà Nội, TP HCM) tạm xác định theo Vùng/Tên NPP; nên điền Tỉnh để chính xác (vùng Hà Nội 1 có cả Vĩnh Phúc...)." });
+    if (noArea) warnings.push({ level: "warn", msg: noArea + " dòng không có Vùng nên khu vực mức cao (Hà Nội, TP HCM) tạm xác định theo Tỉnh/Tên NPP; nên điền Vùng để chính xác." });
     if (noDiem && vd > 0) warnings.push({ level: "warn", msg: noDiem + " dòng không có Mã/Tên điểm bán nên chưa tính chi phí vật dụng cho điểm bán đó." });
     if (!(cfg.base > 0)) warnings.push({ level: "error", msg: "Chưa cấu hình lương/buổi." });
     var out = order.map(function (k) { var g = by[k]; g.soDiem = Object.keys(g._d).length; delete g._d; g.vatDung = r4(g.soDiem * vd); g.base = r2(g.base); g.vatDung = r2(g.vatDung); g.kpi = r2(g.kpi); g.total = r2(g.base + g.vatDung + g.kpi); return g; });

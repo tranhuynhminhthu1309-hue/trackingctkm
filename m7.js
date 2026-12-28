@@ -12,7 +12,7 @@
   var KINDS = {
     hm: { t: "Hàng mẫu (CTKM)", d: "Mỗi tháng chọn sản phẩm và số lượng phân bổ cho từng cấp SM / PSS / ASM / RSM; nhân với số nhân sự trong file định biên (theo NPP / vùng / miền) và giá NPP." },
     sp: { t: "Hàng mẫu Sampling", d: "Mỗi tháng chọn sản phẩm và số lượng hàng mẫu cho Sampling; giá trị = số lượng × giá bán NPP (giá áp dụng chung trong Bảng giá)." },
-    pg: { t: "PG sampling", d: "Lương PG = chi phí vật dụng 40.000 đ/điểm bán/tháng + 120.000 đ/buổi (Hà Nội, TP HCM 140.000 đ) + thưởng KPI: buổi đạt từ 3 thùng thì 5.000 đ × toàn bộ số thùng của buổi đó. Các mức chỉnh được trong cấu hình tháng." },
+    pg: { t: "PG sampling", d: "Lương PG = chi phí vật dụng 40.000 đ/điểm bán/tháng + 120.000 đ/buổi (vùng Hà Nội 1, Hà Nội 2, TP Hồ Chí Minh 1, TP Hồ Chí Minh 2: 140.000 đ) + thưởng KPI: buổi đạt từ 3 thùng thì 5.000 đ × toàn bộ số thùng của buổi đó. Các mức chỉnh được trong cấu hình tháng." },
     sb: { t: "Chương trình Sampling", d: "Buổi Sampling lấy từ file Check-in; hàng bán và doanh số lấy từ BC 2.2 đúng khách hàng + ngày. Buổi đạt = đủ giờ tối thiểu và có doanh số. Ngân sách Sampling = giá trị hàng mẫu (theo loại hình Sampling điểm bán / tập trung) của các buổi đạt, tính theo giá NPP." },
     vp: { t: "VPKM cho KH", d: "Số lượng áo thun, balo, khay đá, túi tote lấy từ BC 2.2 (ngành hàng vật phẩm khuyến mãi, Hàng KM trừ KH Trả Hàng KM) × đơn giá vật phẩm." }
   };
