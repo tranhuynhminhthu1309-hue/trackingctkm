@@ -66,9 +66,9 @@
     var drows = Object.keys(perV).map(function (k) { return perV[k]; }).sort(function (a, b) { return b.w - a.w; });
     var tr = drows.map(function (a) { var ck = ckV[nk(a.vung)] || 0; return [a.vung, a.kh, rnd(a.ds), rnd(a.w), a.ds > 0 ? Math.round(a.w / a.ds * 1000) / 10 + "%" : "–", rnd(ck), rnd(ck * ratio)]; });
     tr.push(["Tổng", rows.length, rnd(dsAll), rnd(water), Math.round(ratio * 1000) / 10 + "%", rnd(ckTot), act]);
-    var siMd = {}, siMc = {}; gs.forEach(function (v, i) { siMd[CN_GROUPS[i]] = v; if (CN_WATER.indexOf(i) >= 0 && dsAll > 0) siMc[CN_GROUPS[i]] = ckTot * v / dsAll; });
+    var siMd = {}, siMc = {}; gs.forEach(function (v, i) { if (CN_WATER.indexOf(i) < 0) return; siMd[CN_GROUPS[i]] = v; if (dsAll > 0) siMc[CN_GROUPS[i]] = ckTot * v / dsAll; });
     return { state: "ok", actual: act, ex: { ds: rnd(water) || null, mixDs: mixList(siMd), mixCost: mixList(siMc), unit: "đ", kh: null, note: "CK ngành nước phân bổ theo doanh số từng nhóm nước" }, notes: notes, meta: { ratio: ratio, ckTotal: rnd(ckTot), water: rnd(water), dsAll: rnd(dsAll), kh: rows.length },
-      drivers: [drv("Nhóm sản phẩm (doanh số khách Shop sỉ)", gs.map(function (v, i) { return { key: CN_GROUPS[i], cur: v }; }).sort(function (a, b) { return b.cur - a.cur; })), drv("Vùng (CK ngành nước phân bổ theo tỷ lệ chung)", drows.map(function (a) { return { key: a.vung, cur: (ckV[nk(a.vung)] || 0) * ratio }; }).sort(function (a, b) { return b.cur - a.cur; }))],
+      drivers: [drv("Nhóm sản phẩm ngành nước (doanh số khách Shop sỉ)", gs.map(function (v, i) { return { key: CN_GROUPS[i], cur: v, w: CN_WATER.indexOf(i) >= 0 }; }).filter(function (x) { return x.w; }).sort(function (a, b) { return b.cur - a.cur; })), drv("Vùng (CK ngành nước phân bổ theo tỷ lệ chung)", drows.map(function (a) { return { key: a.vung, cur: (ckV[nk(a.vung)] || 0) * ratio }; }).sort(function (a, b) { return b.cur - a.cur; }))],
       detail: { head: ["Vùng", "Số KH", "DS thực đạt (đ)", "DS ngành nước (đ)", "Tỷ lệ nước", "CK Shop sỉ (đ)", "CK ngành nước (đ)"], rows: tr } };
   }
 
@@ -158,7 +158,7 @@
       detail: { head: ["Vùng", "Số KH đạt", "Thưởng trưng bày Shop sữa (đ)"], rows: shop.rows, extra: ckq && ckq.detail && inp.quarter ? ckq.detail : null } };
     var shopRows = (inp.cttb && inp.cttb.rows || []).filter(function (r) { return r[0] === "shop" && String(r[12] || "").charAt(3) !== "1"; }), shopDs = 0, shopDat = 0, cnSua = ((inp.cn && inp.cn.rows) || []).filter(function (x) { return x.ct === "sua"; }), cnMd = {};
     shopRows.forEach(function (r) { shopDs += Number(r[9]) || 0; if (String(r[13]) === "1") shopDat++; });
-    cnSua.forEach(function (x) { for (var i = 0; i < 10; i++) cnMd[CN_GROUPS[i]] = (cnMd[CN_GROUPS[i]] || 0) + (Number(x.g && x.g[i]) || 0); });
+    cnSua.forEach(function (x) { for (var i = 0; i < 10; i++) if (CN_WATER.indexOf(i) >= 0) cnMd[CN_GROUPS[i]] = (cnMd[CN_GROUPS[i]] || 0) + (Number(x.g && x.g[i]) || 0); });
     out.sua.ex = { ds: shopDs > 0 ? rnd(shopDs) : null, dsCost: shop.amount, mixDs: mixList(cnMd), mixCost: [], unit: "đ", kh: shopRows.length ? { dat: shopDat, tong: shopRows.length } : null, ckq: ckq && ckq.full ? { actual: ckq.actual, ds: ckq.ds, kh: ckq.kh } : null };
     out.hm = !m7 ? { state: "missing", actual: null, notes: ["Chưa đọc được dữ liệu Hàng mẫu CTKM của tháng " + inp.month + " (cần quyền admin hoặc chưa kết nối)."], detail: null }
       : !m7.hm.has ? { state: "missing", actual: null, notes: ["Chưa nhập Hàng mẫu CTKM tháng " + inp.month + " (chọn sản phẩm/số lượng và tải định biên nhân sự ở CTKM → Hàng mẫu)."].concat(warnNotes(m7.hm.warnings)), detail: null }
