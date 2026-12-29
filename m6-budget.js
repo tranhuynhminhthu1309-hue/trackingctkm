@@ -303,10 +303,25 @@
   dlg.addEventListener("click", function (e) { if (e.target === dlg) dlg.close(); });
 
   /* Cho module Lũy kế (m9-trend.js): đọc kết quả từng tháng bằng đúng hàm của Dashboard; chỉ admin (ns.init từ chối tài khoản khác). */
+  async function monthSlots(m,fallback){
+    if(typeof window.getMonth!=="function" || (G("STAGE")&&window.curMonth()===m))return fallback;
+    try{
+      const j=await window.getMonth(m);
+      if(!j.ok||j.thang!==m)return fallback;
+      const result={};
+      for(const kind of ["si","sua"]){
+        const keys=rows=>new Set(rows.filter(r=>r[1]===kind).map(r=>V(r[0])+"|"+r[2]));
+        const count=keys(j.cttl||[]).size;
+        const approved=keys((j.dangky||[]).filter(r=>r[7]==="appr")).size;
+        result[kind]=count||approved||(fallback&&fallback[kind]!=null?fallback[kind]:null);
+      }
+      return result;
+    }catch(e){return fallback}
+  }
   window.M6X = {
     ready: function () { return S.ns && S.loadedPin === pin() ? Promise.resolve(true) : loadAll(false).then(function () { return !!S.ns; }, function () { return false; }); },
     months: function () { return (S.months || []).slice().sort(); },
-    month: function (m) { return computeMonth(m).then(function (c) { var sv = sellinOf(c); return { month: m, groups: C.withBudget(c.res, budgetsOf(m)), suaCk: c.suaCk, hasOld: c.hasOld, slots: c.slots || null, sellin: sv.total, sellinPlan: sv.cfg ? Number(sv.cfg.plan) || 0 : 0 }; }); },
+    month: function (m) { return computeMonth(m).then(async function (c) { var sv = sellinOf(c); return { month: m, groups: C.withBudget(c.res, budgetsOf(m)), suaCk: c.suaCk, hasOld: c.hasOld, slots: await monthSlots(m,c.slots || null), sellin: sv.total, sellinPlan: sv.cfg ? Number(sv.cfg.plan) || 0 : 0 }; }); },
     restore: function (m) { return ensureOld(m); },
     clear: function () { S.cache = {}; GC = {}; GCT = {}; },
     prefetch: function (ms) { (ms || []).forEach(function (m) { get("km.init", "&thang=" + encodeURIComponent(m)).catch(function () {}); get("cn.get", "&thang=" + encodeURIComponent(m)).catch(function () {}); get("m7.get", "&thang=" + encodeURIComponent(m)).catch(function () {}); getCttb(m).catch(function () {}); }); }

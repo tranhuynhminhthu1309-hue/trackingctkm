@@ -318,23 +318,87 @@ function shopBars(names,values,notes,money=false,percent=false){
     return '<div><div class="shopCol"><b>'+value+'</b><i style="height:'+110*Math.abs(v||0)/max+'px;background:'+shopColors[i%4]+'"></i></div><strong>'+E(name)+'</strong><small>'+(money&&v!=null?fmt(v)+' đ<br>':'')+notes[i]+'</small></div>';
   }).join("")+'</div></div>';
 }
-function wholesaleDashboard(){
+function shopPeriod(id,current,months,read,draw){
+  const box=$("#"+id);
+  if(!current){box.innerHTML=draw([""]);return}
+  const list=[...new Set(months.concat(current))].filter(x=>/^\d{4}-\d{2}$/.test(x)).sort();
+  if(!list.includes(current)){box.innerHTML=draw([current]);return}
+  const state=box.period||(box.period={mode:"sum"});
+  if(state.current!==current){
+    state.current=current;state.to=current;
+    state.from=list.find(x=>x.slice(0,4)===current.slice(0,4));
+  }
+  const options=list.map(x=>'<option value="'+x+'">'+M9CHARTS.mlabel(x)+'</option>').join("");
+  box.innerHTML='<div class="bar"><select aria-label="Chế độ xem"><option value="sum">Lũy kế</option><option value="single">Một tháng</option></select><label>Từ <select>'+options+'</select></label><label><span></span> <select>'+options+'</select></label></div><div></div>';
+  const [mode,from,to]=box.querySelectorAll("select"),output=box.lastElementChild;
+  mode.value=state.mode;from.value=state.from;to.value=state.to;
+  const pin=$("#pin").value;
+  const loaded=new Set();let run=0;
+  async function update(){
+    const token=++run,single=mode.value==="single";
+    from.parentNode.hidden=single;
+    to.previousElementSibling.textContent=single?"Tháng":"Đến";
+    if(from.value>to.value)from.value=to.value;
+    Object.assign(state,{mode:mode.value,from:from.value,to:to.value});
+    const selected=list.filter(x=>x>=(single?to.value:from.value)&&x<=to.value);
+    const valid=[],missing=[];
+    const live=()=>token===run&&output.isConnected&&pin===$("#pin").value;
+    for(const month of selected){
+      if(!live())return;
+      try{
+        if(month!==current&&!loaded.has(month)){
+          output.textContent="Đang đọc "+month+"…";
+          await read(month);loaded.add(month);
+        }
+        valid.push(month);
+      }catch(e){missing.push(month)}
+    }
+    if(!live())return;
+    output.innerHTML=(missing.length?'<p class="warn">Chưa tải được '+missing.join(", ")+'. Các tháng này chưa được cộng.</p>':"")+
+      (valid.length?(valid.length>1?'<p class="sub">Cộng '+valid.length+' tháng có dữ liệu · Mỗi KH được tính theo từng tháng. Tỷ lệ tính trên tổng lượt.</p>':"")+draw(valid):"Chưa có dữ liệu.");
+  }
+  mode.onchange=to.onchange=update;
+  from.onchange=()=>{if(from.value>to.value)to.value=from.value;update()};
+  update();
+}
+function showWholesale(){
+  const current=curMonth(),data=new Map([[current,{reg:L54,approved:L58,db:DBM}]]);
+  shopPeriod("siDash",current,THANGS,async month=>{
+    const j=await getMonth(month);
+    if(!j.ok||j.thang!==month||!j.cttl)throw Error();
+    const db={};
+    for(const r of j.dinhbien||[])db[V(r[1])]={mien:r[0],vung:r[1]};
+    const base=r=>({vk:V(r[0]),v:r[0],p:r[1],k:String(r[2])});
+    data.set(month,{db,reg:(j.dangky||[]).map(r=>({...base(r),m:String(r[6]),st:r[7]})),
+      approved:j.cttl.map(r=>({...base(r),...unpackLv(r[6]),ds:+r[7]||0}))});
+  },months=>{
+    const reg=[],approved=[];
+    for(const month of months){
+      const d=data.get(month);
+      for(const key of ["reg","approved"])for(const r of d[key]){
+        if(r.p==="si")(key==="reg"?reg:approved).push({...r,region:d.db[r.vk]||{},k:month+"|"+r.k});
+      }
+    }
+    return wholesaleDashboard(reg,approved,months.length>1);
+  });
+}
+function wholesaleDashboard(reg,approved,multi){
   const m=$("#fm").value,v=$("#fv").value;
   const tiers=new Map(), all=new Set();
   function tier(x){
     if(x.p!=="si")return;
-    const region=DBM[x.vk]||{};
+    const region=x.region||{};
     if((m&&(region.mien||x.mien||"")!==m)||(v&&(region.vung||x.v)!==v))return;
     const key=x.m||"Chưa rõ";
     if(!tiers.has(key))tiers.set(key,{reg:new Set(),approved:new Set(),active:new Set(),won:new Set(),sales:0,bonus:0});
     return tiers.get(key);
   }
-  for(const x of L54){
+  for(const x of reg){
     if(x.st==="rej")continue;
     const t=tier(x);
     if(t)t.reg.add(x.k);
   }
-  for(const x of L58){
+  for(const x of approved){
     const t=tier(x);
     if(!t)continue;
     all.add(x.k);
@@ -349,13 +413,13 @@ function wholesaleDashboard(){
   const names=keys.map(k=>"Mức "+(k==="1"?"A":k==="2"?"B":k));
   return '<h2>Tích lũy Shop sỉ theo mức đăng ký</h2><p class="sub">Tham gia = KH có doanh số dương / KH đã duyệt cùng mức. Mức A · 5% từ 10 triệu, tối đa 1,5 triệu. Mức B · 3% từ 4 triệu, tối đa 750.000 đ.</p>'+
     (ts.length?shopPlots([
-      ["Cơ cấu lượt duyệt",shopRing(names,ts.map(t=>t.approved.size),fmt(all.size),"KH duyệt")],
-      ["Tỷ lệ tham gia",shopBars(names,ts.map(t=>t.approved.size?100*t.active.size/t.approved.size:null),ts.map(t=>fmt(t.active.size)+' / '+fmt(t.approved.size)+' duyệt<br>'+(L54.length?fmt(t.reg.size)+' đăng ký':'Thiếu BC 5.4')),false,true)],
+      ["Cơ cấu lượt duyệt",shopRing(names,ts.map(t=>t.approved.size),fmt(all.size),multi?"lượt duyệt":"KH duyệt")],
+      ["Tỷ lệ tham gia",shopBars(names,ts.map(t=>t.approved.size?100*t.active.size/t.approved.size:null),ts.map(t=>fmt(t.active.size)+' / '+fmt(t.approved.size)+' duyệt<br>'+(reg.length?fmt(t.reg.size)+' đăng ký':'Thiếu BC 5.4')),false,true)],
       ["Doanh số theo mức",shopBars(names,ts.map(t=>t.sales),ts.map(()=>""),true)],
       ["Thưởng chiết khấu",shopBars(names,ts.map(t=>t.bonus),ts.map(t=>fmt(t.won.size)+" KH đạt"),true)]
     ]):'<p>Chưa có dữ liệu Shop sỉ.</p>');
 }
-function milkDashboard(rows){
+function milkDashboard(rows,multi){
   const stages=[0,1,2,3].map(()=>({n:0,qty:0,sales:0,cost:0}));
   for(const r of rows){
     if(r.p!=="shop"||r.out||!r.ap)continue;
@@ -367,7 +431,7 @@ function milkDashboard(rows){
     }
   }
   const total=stages[0].n;
-  return '<h2>Trưng bày Shop sữa · '+fmt(total)+' KH đã duyệt</h2><p class="sub">Tham gia khi có bản ghi BC 7.2, kể cả chưa chấm. Các tỷ lệ tính trên KH được duyệt ở BC 5.4. Các nhóm bao gồm nhau, không cộng dồn.</p>'+
+  return '<h2>Trưng bày Shop sữa · '+fmt(total)+(multi?' lượt KH':' KH')+' đã duyệt</h2><p class="sub">Tham gia khi có bản ghi BC 7.2, kể cả chưa chấm. Các tỷ lệ tính trên KH được duyệt ở BC 5.4. Các nhóm bao gồm nhau, không cộng dồn.</p>'+
     (total?shopPlots([
       ["Tỷ lệ tham gia",shopRing(["Tham gia","Chưa tham gia"],[stages[1].n,total-stages[1].n],M9CHARTS.pct(stages[1].n/total),"tham gia")],
       ["Khách hàng theo giai đoạn",shopBars(["Duyệt","Tham gia","Trade đạt","Thưởng"],stages.map(s=>s.n),stages.map(s=>M9CHARTS.pct(s.n/total)))],
@@ -408,7 +472,7 @@ function render(){applySua();var old=OLDR();var nw=NEWM();GL.k78=old?"On top Fro
   var P=function(f){return k.filter(f)};
   $("#kpis").innerHTML=ct?kpi("CTTL Shop sỉ",P(function(r){return r.key==="si"}),"cttl")+kpi("CTTL Shop sữa",P(function(r){return r.key==="sua"}),"cttl"):
     kpi("On top Frozen 78ml",P(function(r){return gk(r)==="k78"}),"đơn")+kpi("On top STC",P(function(r){return r.key==="stc"}),"đơn")+(SPLIT?kpi("On top Opao",P(function(r){return r.key==="opao"}),"đơn")+kpi("On top ADCA",P(function(r){return r.key==="adca"}),"đơn")+kpi(NEWM()?"On top Yogurt Drink":"On top Yogurt",P(function(r){return r.key==="yo"}),"đơn")+(NEWM()?kpi("On top Jelly mức 1",P(function(r){return r.key==="jl"}),"đơn")+kpi("On top Jelly mức 2",P(function(r){return r.key==="j2"}),"đơn"):""):kpi("On top Opao + ADCA",P(function(r){return r.key==="oa"}),"đơn"))+(ct?"":otTotal(P(function(r){return gk(r)==="k78"||["stc","opao","adca","yo","jl","j2","oa"].indexOf(r.key)>=0||(DYN[r.key]&&DYN[r.key].c==="xo")})))+(ct?"":[["xo","On top mới (tự nhận diện)"],["xp","Chờ kiểm tra (chưa phân loại)"]].map(function(x){var q=P(function(r){return DYN[r.key]&&DYN[r.key].c===x[0]});return q.length?dkpi(x[1],q):""}).join(""));
-  $("#siDash").innerHTML=ct&&CHIP==="si"?wholesaleDashboard():"";
+  if(ct&&CHIP==="si")showWholesale();else $("#siDash").innerHTML="";
   $("#th").innerHTML=(nm?(ct?["NPP","Đăng ký","Đã duyệt","Tỷ lệ duyệt","Doanh số","Tiền chiết khấu"]:["NPP","Số đơn","Doanh số","Tiền chiết khấu"]):(ct?["Vùng","Định biên","Đăng ký","Đã duyệt","% sử dụng","Tỷ lệ duyệt","Doanh số","Tiền chiết khấu","Trạng thái"]:["Vùng","Định biên","Số đơn","Chênh lệch","% sử dụng","Doanh số","Tiền chiết khấu","Trạng thái"])).map(function(x){return '<th>'+x+'</th>'}).join("");
   var h="",last="",bt=function(i,n){return '<button class="lk" data-i="'+i+'">'+fmt(n)+'</button>'},rt=function(a,b){return b?Math.round(a/b*100)+"%":"—"},td=function(x){return '<td>'+x+'</td>'};
   rs.forEach(function(r,i){var g=gk(r);
@@ -858,7 +922,28 @@ function render(){if(!MODEL)return;var lk=window.M3LOCK||"";if(lk&&$("#m3fp").va
     const sales=milkSales(MODEL.month||PER);
     if(sales)for(const r of R)if(r.p==="shop")r.dss=sales[r.kh]||0;
   }
-  $("#milkDash").innerHTML=pf==="shop"&&MODEL.has.shop!==false?milkDashboard(R):"";
+  if(pf==="shop"){
+    const now=MODEL.month||PER,history=new Map([[now,R]]);
+    const m=$("#m3fm").value,v=$("#m3fv").value,n=$("#m3fn").value;
+    shopPeriod("milkDash",now,SAVED,async month=>{
+      const res=await fetch(API_URL+"?mod=cttb&pin="+encodeURIComponent($("#pin").value)+"&thang="+month,{cache:"no-store"});
+      const j=await res.json();
+      if(!j.ok||j.thang!==month||!j.rows)throw Error();
+      const old=fromRows(j.rows,month);
+      if(old.has.shop===false)throw Error();
+      const rows=old.rows.filter(r=>r.p==="shop"&&(!m||m===r.mien)&&(!v||v===r.vung)&&(!n||n===r.mp));
+      const saved=await getMonth(month).catch(()=>null);
+      if(saved&&saved.ok&&saved.thang===month){
+        const by=new Map();
+        for(const r of saved.cttl||[])if(r[1]==="sua"){
+          const code=String(r[2]);
+          by.set(code,(by.get(code)||0)+unpackLv(r[6]).dss);
+        }
+        for(const r of rows)if(by.get(r.kh))r.dss=by.get(r.kh);
+      }
+      history.set(month,rows);
+    },months=>milkDashboard(months.flatMap(x=>history.get(x)),months.length>1));
+  }else $("#milkDash").innerHTML="";
   $("#m3kpi").hidden=pf==="shop"&&MODEL.has.shop!==false;
   $("#m3kpi").innerHTML=$("#m3kpi").hidden?"":(sh("sua")?kp("Khách hàng đạt Trưng bày Sữa",fmt(Z.sua.dat),[["Tổng "+RWU()+" "+RWN()+" cần thưởng",fmt(Z.sua.lo)+" lốc"]]):"")+
    (sh("fz")?kp("Khách hàng đạt Frozen thường",fmt(Z.fz.dat),[["Thùng Frozen 201ml",fmt(Z.fz.th)+" thùng"]]):"")+
@@ -1078,6 +1163,6 @@ afterLoad();
 })();
 </script>
 <script src="ui-kit.js?v=20261223b"></script><script src="m4-lib.js?v=20261223b"></script>
-<script src="m4-calc.js?v=20261228d"></script><script src="m4.js?v=20261223b"></script><script src="m4km.js?v=20261228c"></script><script src="m6-sellin.js?v=20261228b"></script><script src="m6-calc.js?v=shopplots2"></script><script src="m6-budget.js?v=20261229c"></script>
+<script src="m4-calc.js?v=20261228d"></script><script src="m4.js?v=20261223b"></script><script src="m4km.js?v=20261228c"></script><script src="m6-sellin.js?v=20261228b"></script><script src="m6-calc.js?v=shopplots2"></script><script src="m6-budget.js?v=period3"></script>
 <script src="m7-calc.js?v=20261228d"></script>
-<script src="m7.js?v=20261229a"></script><script src="m9-charts.js?v=shopplots2"></script><script src="m9-calc.js?v=20261229a"></script><script src="m9-trend.js?v=shopplots2"></script><script src="m8-npp.js?v=20261223b"></script><script src="m5-nav.js?v=20261223b"></script><script src="m5-share.js?v=20261223b"></script></main></body></html>
+<script src="m7.js?v=20261229a"></script><script src="m9-charts.js?v=period3"></script><script src="m9-calc.js?v=20261229a"></script><script src="m9-trend.js?v=period3"></script><script src="m8-npp.js?v=20261223b"></script><script src="m5-nav.js?v=20261223b"></script><script src="m5-share.js?v=20261223b"></script></main></body></html>

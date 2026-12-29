@@ -43,7 +43,17 @@
     var width=Math.max(390,left+R+slot*n), height=204+20*series.length;
     slot=(width-left-R)/n;
     var xs=months.map(function(m,i){return {x:left+slot*(i+.5),t:mlabel(m)}});
-    var h=frame(mx,4,axis,xs,width,height,left);
+    var h=frame(mx,4,axis,xs,width,height,left).replace('viewBox="0 0 '+width+' '+height,'viewBox="0 -20 '+width+' '+(height+20));
+    var labels="";
+    xs.forEach(function(x,i){
+      var ceiling=Infinity;
+      series.map(function(s){return {v:s.pts[i].v,cls:s.cls}}).filter(function(p){return p.v!=null})
+        .sort(function(a,b){return a.v-b.v}).forEach(function(p){
+          var y=Math.min(ceiling,T+PH-PH*p.v/mx-10);
+          ceiling=y-17;
+          labels+='<text x="'+x.x+'" y="'+y+'" text-anchor="middle" font-size="12" font-weight="700" style="paint-order:stroke;stroke:var(--card);stroke-width:3px;fill:var(--'+p.cls+')">'+E(fmt(p.v))+'</text>';
+        });
+    });
     series.forEach(function (s,idx) {
       var rowY=213+20*idx;
       h+='<circle class="pt '+s.cls+'" cx="'+(left-13)+'" cy="'+(rowY-4)+'" r="6"/>';
@@ -56,7 +66,7 @@
         h += '<circle class="pt ' + s.cls + '" cx="' + xs[i].x + '" cy="' + y + '" r="4"><title>' + E(s.name + " · " + mlabel(months[i]) + ": " + fmt(p.v)) + "</title></circle>";
       });
     });
-    return '<div style="overflow-x:auto"><div style="min-width:'+Math.ceil(width*.81)+'px">'+h+'</svg></div></div>';
+    return '<div style="overflow-x:auto"><div style="min-width:'+Math.ceil(width*.81)+'px">'+h+labels+'</svg></div></div>';
   }
   /** Vành khuyên + chú giải: items = [{key, v}] đã sắp giảm dần; tối đa 7 mục + "Khác" */
   function donut(items, unit, centerLabel) {

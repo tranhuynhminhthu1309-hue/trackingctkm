@@ -31,24 +31,26 @@
   function lgd(a) { return '<div class="lgd">' + a.map(function (x) { return '<span><i class="bar ' + x[1] + '" style="background:var(--' + x[1] + ')"></i>' + E(x[0]) + "</span>"; }).join("") + "</div>"; }
   /* biểu đồ gộp: cột Ngân sách duyệt / Thực chi (trục tiền) + đường Số suất đã duyệt (trục riêng, nằm phía trên, có nhãn từng điểm) */
   function combo(rows, slots) {
-    var W = 560, H = 290, L = 8, R = 8, top = 24, lineH = 62, gap = 22, base = 252, barTop = top + lineH + gap, bh = base - barTop, n = rows.length, cw = (W - L - R) / n, bw = Math.min(26, cw * 0.3);
+    var W = Math.max(420,rows.length*144), H = 290, L = 8, R = 8, top = 24, lineH = 62, gap = 22, base = 252, barTop = top + lineH + gap, bh = base - barTop, n = rows.length, cw = (W - L - R) / n, bw = Math.min(40, cw * 0.28);
     var vmax = Math.max.apply(null, rows.map(function (x) { return Math.max(x.budget || 0, x.actual || 0); }).concat([1])), sv = slots.map(function (x) { return x.v; }).filter(function (v) { return v !== null; }), smin = Math.min.apply(null, sv), smax = Math.max.apply(null, sv), span = smax - smin || 1;
     var nf = function (v) { return String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, "."); };
     var g = '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + base + '" y2="' + base + '" stroke="var(--line)"/>', pts = [], cx = function (i) { return L + cw * i + cw / 2; };
     rows.forEach(function (x, i) {
       var c = cx(i), b = x.budget || 0, a = x.actual === undefined ? null : x.actual, hb = b / vmax * (bh - 14), ha = a === null ? 0 : a / vmax * (bh - 14);
       if (b > 0) g += '<rect x="' + (c - bw - 1) + '" y="' + (base - hb) + '" width="' + bw + '" height="' + Math.max(hb, 1) + '" rx="3" fill="var(--s2)"><title>' + E(x.month + " · Ngân sách duyệt: " + nf(b) + " đ") + '</title></rect>';
-      if (a !== null) { g += '<rect x="' + (c + 1) + '" y="' + (base - ha) + '" width="' + bw + '" height="' + Math.max(ha, 1) + '" rx="3" fill="var(--s1)"><title>' + E(x.month + " · Thực chi: " + nf(a) + " đ") + '</title></rect><text x="' + (c + 1 + bw / 2) + '" y="' + (base - ha - 4) + '" text-anchor="middle" font-size="10" fill="var(--mute)">' + E(Ch.short(a)) + "</text>"; }
+      if (x.budget!=null) g+='<text x="'+(c-32)+'" y="'+(base-hb-6)+'" text-anchor="middle" font-weight="700" font-size="12" fill="var(--ink)">'+E(Ch.short(b))+'</text>';
+      if (a !== null) { g += '<rect x="' + (c + 1) + '" y="' + (base - ha) + '" width="' + bw + '" height="' + Math.max(ha, 1) + '" rx="3" fill="var(--s1)"><title>' + E(x.month + " · Thực chi: " + nf(a) + " đ") + '</title></rect><text x="' + (c + 32) + '" y="' + (base - ha - 4) + '" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink)">' + E(Ch.short(a)) + "</text>"; }
       g += '<text x="' + c + '" y="' + (base + 16) + '" text-anchor="middle" font-size="11" fill="var(--mute)">T' + x.month.slice(5) + "/" + x.month.slice(2, 4) + "</text>";
-      var v = slots[i] ? slots[i].v : null; if (v !== null) pts.push({ x: c, y: top + 12 + (smax - v) / span * (lineH - 24), v: v, m: x.month });
+      var v = slots[i] ? slots[i].v : null; if(v===null)g+='<text x="'+c+'" y="52" text-anchor="middle" fill="var(--mute)" font-size="12">Thiếu số suất</text>';
+      if (v !== null) pts.push({ i:i,x: c, y: top + 12 + (smax - v) / span * (lineH - 24), v: v, m: x.month });
     });
-    if (pts.length > 1) g += '<polyline fill="none" stroke="var(--s5)" stroke-width="2.4" stroke-linejoin="round" points="' + pts.map(function (p) { return p.x + "," + p.y; }).join(" ") + '"/>';
+    g+='<path fill="none" stroke="var(--s5)" stroke-width="2.4" d="'+pts.map((p,i)=>(i&&pts[i-1].i===p.i-1?"L":"M")+p.x+" "+p.y).join(" ")+'"/>';
     pts.forEach(function (p) { g += '<circle cx="' + p.x + '" cy="' + p.y + '" r="4" fill="var(--s5)" stroke="var(--card,#fff)" stroke-width="1.5"><title>' + E(p.m + " · Số suất đã duyệt: " + nf(p.v)) + '</title></circle><text x="' + p.x + '" y="' + (p.y - 9) + '" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink)">' + nf(p.v) + "</text>"; });
-    return '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="Thực chi và số suất được duyệt theo tháng" style="max-width:100%;height:auto">' + g + "</svg>";
+    return '<div style="overflow-x:auto"><div style="min-width:'+Math.ceil(W*.76)+'px"><svg viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="Thực chi và số suất được duyệt theo tháng" style="max-width:100%;height:auto">' + g + "</svg></div></div>";
   }
   function charts(r, sc) {
     var rows = r.rows, months = rows.map(function (x) { return x.month; }), c = "";
-    var hasSlots = r.slotRows && r.slotRows.some(function (x) { return x.v !== null; });
+    var hasSlots = r.slotRows && r.slotRows.length;
     if (hasSlots) c += card("Thực chi và số suất được duyệt theo tháng", combo(rows, r.slotRows), lgd([["Ngân sách duyệt", "s2"], ["Thực chi", "s1"]]).replace("</div>", '<span><i style="background:none;border-top:3px solid var(--s5);height:0;border-radius:0;width:14px"></i>Số suất đã duyệt</span></div>'));
     else c += card("Thực chi theo tháng", Ch.bars(rows.map(function (x) { return { month: x.month, budget: x.budget, actual: x.actual, missing: x.actual === undefined }; })), lgd([["Ngân sách duyệt", "s2"], ["Thực chi", "s1"]]));
     c += card("Lũy kế thực chi so với ngân sách", Ch.lines([{ name: "Lũy kế ngân sách", cls: "s2", dash: true, pts: rows.map(function (x) { return { v: x.actual === undefined ? null : x.cumBudget || null }; }) }, { name: "Lũy kế thực chi", cls: "s1", pts: rows.map(function (x) { return { v: x.actual === undefined ? null : x.cumActual }; }) }], months, Ch.short, false), lgd([["Lũy kế ngân sách", "s2"], ["Lũy kế thực chi", "s1"]]));
