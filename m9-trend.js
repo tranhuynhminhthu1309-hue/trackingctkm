@@ -31,7 +31,7 @@
   function lgd(a) { return '<div class="lgd">' + a.map(function (x) { return '<span><i class="bar ' + x[1] + '" style="background:var(--' + x[1] + ')"></i>' + E(x[0]) + "</span>"; }).join("") + "</div>"; }
   /* biểu đồ gộp: cột Ngân sách duyệt / Thực chi (trục tiền) + đường Số suất đã duyệt (trục riêng, nằm phía trên, có nhãn từng điểm) */
   function combo(rows, slots) {
-    var W = Math.max(420,rows.length*144), H = 290, L = 8, R = 8, top = 24, lineH = 62, gap = 22, base = 252, barTop = top + lineH + gap, bh = base - barTop, n = rows.length, cw = (W - L - R) / n, bw = Math.min(40, cw * 0.28);
+    var W = Math.max(420,rows.length*144), H = 286, L = 8, R = 8, top = 24, lineH = 62, gap = 22, base = 252, barTop = top + lineH + gap, bh = base - barTop, n = rows.length, cw = (W - L - R) / n, bw = Math.min(40, cw * 0.28);
     var vmax = Math.max.apply(null, rows.map(function (x) { return Math.max(x.budget || 0, x.actual || 0); }).concat([1])), sv = slots.map(function (x) { return x.v; }).filter(function (v) { return v !== null; }), smin = Math.min.apply(null, sv), smax = Math.max.apply(null, sv), span = smax - smin || 1;
     var nf = function (v) { return String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, "."); };
     var g = '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + base + '" y2="' + base + '" stroke="var(--line)"/>', pts = [], cx = function (i) { return L + cw * i + cw / 2; };
@@ -46,28 +46,31 @@
     });
     g+='<path fill="none" stroke="var(--s5)" stroke-width="2.4" d="'+pts.map((p,i)=>(i&&pts[i-1].i===p.i-1?"L":"M")+p.x+" "+p.y).join(" ")+'"/>';
     pts.forEach(function (p) { g += '<circle cx="' + p.x + '" cy="' + p.y + '" r="4" fill="var(--s5)" stroke="var(--card,#fff)" stroke-width="1.5"><title>' + E(p.m + " · Số suất đã duyệt: " + nf(p.v)) + '</title></circle><text x="' + p.x + '" y="' + (p.y - 9) + '" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink)">' + nf(p.v) + "</text>"; });
-    return '<div style="overflow-x:auto"><div style="min-width:'+Math.ceil(W*.76)+'px"><svg viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="Thực chi và số suất được duyệt theo tháng" style="max-width:100%;height:auto">' + g + "</svg></div></div>";
+    return '<div style="overflow-x:auto"><div style="min-width:'+Math.ceil(W*.655)+'px"><svg preserveAspectRatio="none" viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="Thực chi và số suất được duyệt theo tháng" style="max-width:100%;height:auto">' + g + "</svg></div></div>";
   }
   function charts(r, sc) {
     var rows = r.rows, months = rows.map(function (x) { return x.month; }), c = "";
     var hasSlots = r.slotRows && r.slotRows.length;
-    if (hasSlots) c += card("Thực chi và số suất được duyệt theo tháng", combo(rows, r.slotRows), lgd([["Ngân sách duyệt", "s2"], ["Thực chi", "s1"]]).replace("</div>", '<span><i style="background:none;border-top:3px solid var(--s5);height:0;border-radius:0;width:14px"></i>Số suất đã duyệt</span></div>'));
+    if (hasSlots) c += card("Thực chi và số suất được duyệt theo tháng", combo(rows, r.slotRows), lgd([["Ngân sách duyệt", "s2"], ["Thực chi", "s1"]]).replace("</div>", '<span><i style="background:none;border-top:3px solid var(--s5);height:0;border-radius:0;width:14px"></i>Suất duyệt</span></div>'));
     else c += card("Thực chi theo tháng", Ch.bars(rows.map(function (x) { return { month: x.month, budget: x.budget, actual: x.actual, missing: x.actual === undefined }; })), lgd([["Ngân sách duyệt", "s2"], ["Thực chi", "s1"]]));
-    c += card("Lũy kế thực chi so với ngân sách", Ch.lines([{ name: "Lũy kế ngân sách", cls: "s2", dash: true, pts: rows.map(function (x) { return { v: x.actual === undefined ? null : x.cumBudget || null }; }) }, { name: "Lũy kế thực chi", cls: "s1", pts: rows.map(function (x) { return { v: x.actual === undefined ? null : x.cumActual }; }) }], months, Ch.short, false), lgd([["Lũy kế ngân sách", "s2"], ["Lũy kế thực chi", "s1"]]));
+    c += card("Lũy kế thực chi so với ngân sách", Ch.lines([{ name: "Lũy kế ngân sách", cls: "s2", dash: true, pts: rows.map(function (x) { return { v: x.actual === undefined ? null : x.cumBudget || null }; }) }, { name: "Lũy kế thực chi", cls: "s1", pts: rows.map(function (x) { return { v: x.actual === undefined ? null : x.cumActual }; }) }], months, Ch.short, false), lgd([["Ngân sách", "s2"], ["Thực chi", "s1"]]));
     if(S.scope==="tb"&&r.incomplete.length){
       const unit=v=>v==null?"—":nf(v)+" đ";
       const pts=rows.map(x=>{const a=r.volume.find(v=>v.month===x.month);return {v:a&&a.qty>0?a.cost/a.qty:null}});
       c+=card("Chi phí mỗi thùng theo tháng",Ch.lines([{name:"Chi phí / thùng",cls:"s1",pts}],months,unit,true),'<div class="nt">Thiếu doanh số VNĐ '+r.incomplete.map(Ch.mlabel).join(", ")+'. Để tính tỷ lệ, cần BC 7.2 có doanh số bằng đồng và lưu lại kết quả.</div>');
     }
     if (!rows.some(x=>x.rDs!=null) && S.scope==="sua") c+=card("Chi phí / Doanh số theo tháng","Chưa có doanh số bằng đồng. Kiểm tra BC 5.8.","");
-    if (rows.some(function (x) { return x.rDs !== null && x.rDs !== undefined; })) c += card("Chi phí / " + (r.dsLabel || "Doanh số") + " theo tháng", Ch.lines([{ name: "Chi phí / " + (r.dsLabel || "Doanh số"), cls: "s3", pts: rows.map(function (x) { return { v: x.rDs === undefined ? null : x.rDs }; }) }, { name: "Lũy kế", cls: "s2", dash: true, pts: rows.map(function (x) { return { v: x.cumRDs === undefined ? null : x.cumRDs }; }) }], months, Ch.pct, true), lgd([["Tháng: chi phí ÷ " + (r.dsLabel || "Doanh số") + " tháng đó", "s3"], ["Lũy kế: tổng chi phí ÷ tổng " + (r.dsLabel || "Doanh số") + " từ tháng đầu đến tháng đó", "s2"]]) + (r.dsLabel === "Sell in" ? '<div class="nt">Tháng chưa tải Sell in không có điểm xanh; điểm cam giữ nguyên lũy kế các tháng trước.</div>' : ""));
+    if (rows.some(function (x) { return x.rDs !== null && x.rDs !== undefined; })) c += card("Chi phí / " + (r.dsLabel || "Doanh số") + " theo tháng", Ch.lines([{ name: "Chi phí / " + (r.dsLabel || "Doanh số"), cls: "s3", pts: rows.map(function (x) { return { v: x.rDs === undefined ? null : x.rDs }; }) }, { name: "Lũy kế", cls: "s2", dash: true, pts: rows.map(function (x) { return { v: x.cumRDs === undefined ? null : x.cumRDs }; }) }], months, Ch.pct, true), lgd([["Theo tháng","s3"],["Lũy kế","s2"]]));
+    const monthly=c;
+    c="";
     if (sc.mix === false) c += card("Tỷ trọng thực chi theo nhóm ngân sách (lũy kế)", Ch.donut(r.byGroup.map(function (g) { return { key: g.n.replace(/^Chương trình /, ""), v: g.actual }; }).filter(function (x) { return x.v > 0; }).sort(function (a, b) { return b.v - a.v; }), "đ", "thực chi") || '<div class="empty">Chưa có số liệu.</div>');
     else {
       c += card(r.mixUnit === "đ" ? "Doanh số theo nhóm hàng (lũy kế)" : "Sản lượng theo nhóm hàng (lũy kế)", Ch.donut(r.mixDsList, r.mixUnit, r.mixUnit === "đ" ? "doanh số" : "") || '<div class="empty">Chưa có số liệu theo nhóm hàng (tháng chưa tải đủ dữ liệu nguồn).</div>');
       if (r.mixCostList.length) c += card("Chi phí theo nhóm hàng (lũy kế)", Ch.donut(r.mixCostList, "đ", "chi phí"));
     }
     if (r.byVung.length) c += card("Thực chi theo vùng (lũy kế)", Ch.hbars(r.byVung, 10, Ch.short));
-    return '<div class="cg">' + c + "</div>";
+    const note=r.siMissing?.length ? '<div class="nt">Tháng thiếu Sell in không có điểm xanh. Đường cam giữ giá trị lũy kế trước đó.</div>' : "";
+    return '<div class="cg monthly">'+monthly+'</div>'+note+(c?'<div class="cg breakdown">'+c+'</div>':"");
   }
   function tables(r) {
     var mx = Math.max.apply(null, r.rows.map(function (x) { return x.actual || 0; }).concat([0]));

@@ -11,7 +11,7 @@
   var W = 420, H = 200, L = 44, R = 10, T = 20, B = 28, PW = W - L - R, PH = H - T - B;
   function frame(ymax, ticks, labels, xs, W0, H0, L0) {
     var W=W0||420,H=H0||200,L=L0||44;
-    var h = '<svg class="ch" viewBox="0 0 ' + W + " " + H + '" role="img" preserveAspectRatio="xMidYMid meet">';
+    var h = '<svg class="ch" viewBox="0 0 ' + W + " " + H + '" role="img" preserveAspectRatio="none">';
     for (var i = 0; i <= ticks; i++) { var v = ymax * i / ticks, y = T + PH - PH * i / ticks; h += '<line class="gl" x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '"/><text class="ax" x="' + (L - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + E(labels(v)) + "</text>"; }
     xs.forEach(function (x) { h += '<text class="ax" x="' + x.x + '" y="' + (192) + '" text-anchor="middle">' + E(x.t) + "</text>"; });
     return h;
@@ -22,12 +22,12 @@
     const max = Math.max(1,...rows.flatMap(r=>[r.budget||0,r.actual||0]));
     const length = Math.max(...rows.flatMap(r=>[short(r.budget).length,short(r.actual).length]));
     const width = Math.max(432,rows.length*Math.max(144,16*length+28));
-    const step = width/rows.length, base=172, bw=40;
-    let svg='<svg class="ch" role="img" aria-label="Ngân sách duyệt và thực chi theo tháng" viewBox="0 0 '+width+' 200"><line class="gl" x1="0" x2="'+width+'" y1="172" y2="172"/>';
+    const step = width/rows.length, base=263, bw=40;
+    let svg='<svg class="ch" preserveAspectRatio="none" role="img" aria-label="Ngân sách duyệt và thực chi theo tháng" viewBox="0 0 '+width+' 292"><line class="gl" x1="0" x2="'+width+'" y1="263" y2="263"/>';
     rows.forEach((r,i)=>{
       const x=(i+.5)*step;
       const pair=[r.budget,r.actual];
-      const heights=pair.map(v=>v>0?Math.max(1,134*v/max):0);
+      const heights=pair.map(v=>v>0?Math.max(1,224*v/max):0);
       const close=Math.abs(heights[0]-heights[1])<18;
       pair.forEach((v,k)=>{
         const center=x+(k?21:-21), y=base-heights[k];
@@ -36,7 +36,7 @@
         const shift=close?Math.max(0,length*4+3-21):0;
         svg+='<text class="vl" style="font-size:13px;font-weight:700" x="'+(center+(k?shift:-shift))+'" y="'+(y-6)+'" text-anchor="middle">'+E(short(v))+'</text>';
       });
-      svg+='<text class="ax" style="font-size:12px" x="'+x+'" y="189" text-anchor="middle">'+E(mlabel(r.month))+'</text>';
+      svg+='<text class="ax" style="font-size:12px" x="'+x+'" y="281" text-anchor="middle">'+E(mlabel(r.month))+'</text>';
     });
     return '<div style="overflow-x:auto"><div style="min-width:'+Math.floor(width*.65)+'px">'+svg+'</svg></div></div>';
   }
@@ -73,7 +73,7 @@
         h += '<circle class="pt ' + s.cls + '" cx="' + xs[i].x + '" cy="' + y + '" r="4"><title>' + E(s.name + " · " + mlabel(months[i]) + ": " + fmt(p.v)) + "</title></circle>";
       });
     });
-    return '<div style="overflow-x:auto"><div style="min-width:'+Math.ceil(width*.81)+'px">'+h+labels+'</svg></div></div>';
+    return '<div style="overflow-x:auto"><div style="min-width:'+Math.ceil(width*.73)+'px">'+h+labels+'</svg></div></div>';
   }
   /** Vành khuyên + chú giải: items = [{key, v}] đã sắp giảm dần; tối đa 7 mục + "Khác" */
   function donut(items, unit, centerLabel) {

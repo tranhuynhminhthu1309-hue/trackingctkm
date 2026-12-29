@@ -99,6 +99,25 @@ body.m3on #intro,body.m3on #sync,body.m3on #upc,body.m3on #warns,body.m3on #out{
 #m9 .cg>.cc:last-child:nth-child(odd){max-width:none}
 #m9 .kp{display:flex;flex-wrap:wrap}
 #m9 .kp>.k{flex:1 1 155px;min-width:0}
+</style><style>
+#m9 .cg.monthly{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+#m9 .monthly .cc{container-type:inline-size;display:flex;flex-direction:column;min-width:0}
+#m9 .monthly .cc h4{line-height:18px;margin-bottom:6px}
+#m9 .monthly .cc>div:first-of-type{margin:auto auto 0;width:100%;max-width:490px}
+#m9 .monthly .cc svg{display:block;width:100%;height:clamp(186px,67cqi,255px)!important}
+#m9 .monthly .lgd{margin-top:6px;align-items:center;gap:3px 10px;line-height:17px;font-size:11.5px}
+#m9 .monthly .lgd span{white-space:nowrap}
+#m9 .monthly .lgd i{margin-right:4px}
+#m9 .monthly:has(>.cc:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}
+#m9 .monthly:has(>.cc:last-child:nth-child(2)){grid-template-columns:repeat(2,minmax(0,1fr))}
+#m9 .cg.breakdown{margin-top:10px}
+@container(max-width:930px){
+ #m9 .cg.monthly{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #m9 .monthly>.cc:nth-child(3):last-child{grid-column:1/-1}
+}
+@container(max-width:625px){
+ #m9 .cg.monthly,#m9 .cg.monthly:has(>.cc:nth-child(4)),#m9 .cg.monthly:has(>.cc:last-child:nth-child(2)){grid-template-columns:1fr}
+}
 </style></head><body><main>
 <h1>Tổng hợp chương trình ngành nước</h1>
 <p class="sub" id="intro">Tải 3 file hằng tháng, web tự đếm số suất thực tế và so với định biên theo từng vùng. Dữ liệu được lưu vào Google Sheet riêng, mỗi tháng một bộ, xem lại được các tháng cũ. <b>Bản web 14/11/2026 · có On top Yogurt.</b></p>
@@ -1257,4 +1276,4 @@ afterLoad();
 <script src="ui-kit.js?v=20261223b"></script><script src="m4-lib.js?v=20261223b"></script>
 <script src="m4-calc.js?v=20261228d"></script><script src="m4.js?v=20261223b"></script><script src="m4km.js?v=20261228c"></script><script src="m6-sellin.js?v=20261228b"></script><script src="m6-calc.js?v=money5"></script><script src="m6-budget.js?v=money5"></script>
 <script src="m7-calc.js?v=20261228d"></script>
-<script src="m7.js?v=20261229a"></script><script src="m9-charts.js?v=bars6"></script><script src="m9-calc.js?v=money5"></script><script src="m9-trend.js?v=money5"></script><script src="m8-npp.js?v=20261223b"></script><script src="m5-nav.js?v=20261223b"></script><script src="m5-share.js?v=20261223b"></script></main></body></html>
+<script src="m7.js?v=20261229a"></script><script src="m9-charts.js?v=align7"></script><script src="m9-calc.js?v=money5"></script><script src="m9-trend.js?v=align7"></script><script src="m8-npp.js?v=20261223b"></script><script src="m5-nav.js?v=20261223b"></script><script src="m5-share.js?v=20261223b"></script></main></body></html>
