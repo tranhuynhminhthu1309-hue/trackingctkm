@@ -9,10 +9,11 @@
   function mlabel(m) { return "T" + m.slice(5, 7) + "/" + m.slice(2, 4); }
   function nice(mx) { if (!(mx > 0)) return 1; var p = Math.pow(10, Math.floor(Math.log(mx) / Math.LN10)), f = mx / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; }
   var W = 420, H = 200, L = 44, R = 10, T = 20, B = 28, PW = W - L - R, PH = H - T - B;
-  function frame(ymax, ticks, labels, xs) {
+  function frame(ymax, ticks, labels, xs, W0, H0, L0) {
+    var W=W0||420,H=H0||200,L=L0||44;
     var h = '<svg class="ch" viewBox="0 0 ' + W + " " + H + '" role="img" preserveAspectRatio="xMidYMid meet">';
     for (var i = 0; i <= ticks; i++) { var v = ymax * i / ticks, y = T + PH - PH * i / ticks; h += '<line class="gl" x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '"/><text class="ax" x="' + (L - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + E(labels(v)) + "</text>"; }
-    xs.forEach(function (x) { h += '<text class="ax" x="' + x.x + '" y="' + (H - 8) + '" text-anchor="middle">' + E(x.t) + "</text>"; });
+    xs.forEach(function (x) { h += '<text class="ax" x="' + x.x + '" y="' + (192) + '" text-anchor="middle">' + E(x.t) + "</text>"; });
     return h;
   }
   /** Cột đôi theo tháng: rows = [{month, budget, actual, missing}] */
@@ -35,17 +36,27 @@
   function lines(series, months, fmt, labelAll, ticksFmt) {
     var vals = []; series.forEach(function (s) { s.pts.forEach(function (p) { if (p.v !== null && p.v !== undefined) vals.push(p.v); }); });
     if (!vals.length) return "";
-    var mx = nice(Math.max.apply(null, vals.concat([0]))), n = months.length, slot = PW / n, xs = months.map(function (m, i) { return { x: L + slot * (i + .5), t: mlabel(m) }; }), h = frame(mx, 4, ticksFmt || fmt, xs);
-    series.forEach(function (s) {
+    var mx = nice(Math.max.apply(null, vals.concat([0]))), n = months.length;
+    var axis = ticksFmt || fmt, left = 48, slot = 62;
+    for(var k=0;k<=4;k++) left=Math.max(left,axis(mx*k/4).length*8+14);
+    vals.forEach(function(v){slot=Math.max(slot,fmt(v).length*8+14)});
+    var width=Math.max(390,left+R+slot*n), height=204+20*series.length;
+    slot=(width-left-R)/n;
+    var xs=months.map(function(m,i){return {x:left+slot*(i+.5),t:mlabel(m)}});
+    var h=frame(mx,4,axis,xs,width,height,left);
+    series.forEach(function (s,idx) {
+      var rowY=213+20*idx;
+      h+='<circle class="pt '+s.cls+'" cx="'+(left-13)+'" cy="'+(rowY-4)+'" r="6"/>';
       var d = "", last = -1; s.pts.forEach(function (p, i) { if (p.v === null || p.v === undefined) return; var y = T + PH - PH * p.v / mx; d += (d && last === i - 1 ? "L" : "M") + xs[i].x + " " + y; last = i; });
       h += '<path class="ln ' + s.cls + '"' + (s.dash ? ' stroke-dasharray="5 4"' : "") + ' d="' + d + '"/>';
       s.pts.forEach(function (p, i) {
-        if (p.v === null || p.v === undefined) return; var y = T + PH - PH * p.v / mx, lastPt = true; for (var j = i + 1; j < s.pts.length; j++) if (s.pts[j].v !== null && s.pts[j].v !== undefined) lastPt = false;
+        h += '<text class="vl" x="'+xs[i].x+'" y="'+rowY+'" text-anchor="middle">'+(p.v==null?"—":E(fmt(p.v)))+'</text>';
+        if(p.v==null)return;
+        var y=T+PH-PH*p.v/mx;
         h += '<circle class="pt ' + s.cls + '" cx="' + xs[i].x + '" cy="' + y + '" r="4"><title>' + E(s.name + " · " + mlabel(months[i]) + ": " + fmt(p.v)) + "</title></circle>";
-        if (labelAll || lastPt) h += '<text class="vl" x="' + xs[i].x + '" y="' + (y - 9) + '" text-anchor="middle">' + E(fmt(p.v)) + "</text>";
       });
     });
-    return h + "</svg>";
+    return '<div style="overflow-x:auto"><div style="min-width:'+Math.ceil(width*.81)+'px">'+h+'</svg></div></div>';
   }
   /** Vành khuyên + chú giải: items = [{key, v}] đã sắp giảm dần; tối đa 7 mục + "Khác" */
   function donut(items, unit, centerLabel) {

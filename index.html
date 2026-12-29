@@ -64,6 +64,15 @@ body.m3on #intro,body.m3on #sync,body.m3on #upc,body.m3on #warns,body.m3on #out{
 @keyframes m3sp{to{transform:rotate(360deg)}}
 #m3 .fb select{min-width:0;max-width:min(100%,280px)}
 @media (max-width:640px){#m3 .fb select{flex:1 1 45%;max-width:100%}}
+</style><style>
+.shopPlots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:10px;margin:12px 0}
+.shopPlots .k{min-width:0;padding:14px}.shopPlots .k h3{color:var(--ink);font-size:14px;margin:0 0 12px}
+.shopRing,.shopRing div{border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px}
+.shopRing{width:136px;height:136px;margin:12px auto}.shopRing div{width:99px;height:99px;background:var(--card)}.shopRing strong{font-size:21px}
+.shopKey{display:flex;gap:6px;align-items:center;font-size:12px;margin-top:6px}.shopKey i{width:10px;height:10px;border-radius:3px}.shopKey b{margin-left:auto}
+.shopPlots:has(.shopBars>div:nth-child(4)){grid-template-columns:repeat(auto-fit,minmax(min(100%,375px),1fr))}.shopScroll{overflow-x:auto}.shopBars{display:flex;text-align:center;font-size:12px}.shopBars>div{flex:1;min-width:64px}.shopBars small{display:block;color:var(--mute);font-size:11px;line-height:1.6}
+.shopCol{height:145px;display:flex;flex-direction:column;align-items:center;justify-content:end;gap:4px;border-bottom:1px solid var(--line);margin-bottom:6px;background:repeating-linear-gradient(to top,transparent 0 35px,var(--line) 35px 36px)}
+.shopCol i{width:52%;max-width:54px;border-radius:5px 5px 0 0}
 </style></head><body><main>
 <h1>Tổng hợp chương trình ngành nước</h1>
 <p class="sub" id="intro">Tải 3 file hằng tháng, web tự đếm số suất thực tế và so với định biên theo từng vùng. Dữ liệu được lưu vào Google Sheet riêng, mỗi tháng một bộ, xem lại được các tháng cũ. <b>Bản web 14/11/2026 · có On top Yogurt.</b></p>
@@ -287,12 +296,27 @@ function uniq(a){return a.filter(function(x,i){return a.indexOf(x)===i})}
 function fill(s,all,vals){s.innerHTML='<option value="">'+all+'</option>'+uniq(vals).map(function(x){return '<option>'+E(x)+'</option>'}).join("")}
 function fillV(){var m=$("#fm").value;fill($("#fv"),"Tất cả vùng",ROWS.filter(function(r){return !m||r.mien===m}).map(function(r){return r.vung}))}
 function fillN(){}
-function shopCard(title,count,total,rows){
-  const pct=total?100*count/total:0;
-  return '<div class="k"><h3>'+E(title)+'</h3><div class="big">'+
-    (total?pct.toLocaleString("vi-VN",{maximumFractionDigits:1})+"%":"—")+
-    '</div><div class="meter"><i style="background:var(--acc);width:'+pct+'%"></i></div>'+
-    rows.map(([label,value])=>'<div class="row"><span>'+label+'</span><b>'+value+'</b></div>').join("")+'</div>';
+function shopPlots(charts){
+  return '<div class="shopPlots">'+charts.map(([title,plot])=>'<section class="k"><h3>'+title+'</h3>'+plot+'</section>').join("")+'</div>';
+}
+const shopColors=["#2374cf","#ef7236","#159978","#895cb7"];
+function shopRing(labels,values,center,caption){
+  const sum=values.reduce((a,b)=>a+b,0);
+  let start=0;
+  const slices=values.map((n,i)=>{
+    const end=start+100*n/(sum||1),part=shopColors[i%4]+" "+start+"% "+end+"%";
+    start=end;
+    return part;
+  });
+  return '<div class="shopRing" style="background:'+(sum?'conic-gradient('+slices.join(",")+')':'var(--line)')+'"><div><strong>'+center+'</strong>'+caption+'</div></div>'+
+  labels.map((name,i)=>'<div class="shopKey"><i style="background:'+shopColors[i%4]+'"></i>'+E(name)+'<b>'+fmt(values[i])+' · '+M9CHARTS.pct(sum?values[i]/sum:null)+'</b></div>').join("");
+}
+function shopBars(names,values,notes,money=false,percent=false){
+  const max=Math.max(1,...values.map(Math.abs));
+  return '<div class="shopScroll"><div class="shopBars" style="min-width:'+(money?names.length*84:names.length*66)+'px">'+names.map((name,i)=>{
+    const v=values[i],value=v==null?"—":percent?M9CHARTS.pct(v/100):money?M9CHARTS.short(v):v.toLocaleString("vi-VN",{maximumFractionDigits:2});
+    return '<div><div class="shopCol"><b>'+value+'</b><i style="height:'+110*Math.abs(v||0)/max+'px;background:'+shopColors[i%4]+'"></i></div><strong>'+E(name)+'</strong><small>'+(money&&v!=null?fmt(v)+' đ<br>':'')+notes[i]+'</small></div>';
+  }).join("")+'</div></div>';
 }
 function wholesaleDashboard(){
   const m=$("#fm").value,v=$("#fv").value;
@@ -321,17 +345,15 @@ function wholesaleDashboard(){
     t.sales+=x.ds;
     t.bonus+=reward;
   }
-  const cards=Array.from(tiers.keys()).sort().map(key=>{
-    const t=tiers.get(key);
-    const name=key==="1"?"A · 5% từ 10 triệu · trần 1,5 triệu":key==="2"?"B · 3% từ 4 triệu · trần 750.000":key+" · Chưa có quy tắc CK";
-    return shopCard("Mức "+name,t.active.size,t.approved.size,[
-      ["Có doanh số / duyệt",fmt(t.active.size)+" / "+fmt(t.approved.size)],
-      ["Đăng ký",L54.length?fmt(t.reg.size):"Thiếu BC 5.4"],
-      ["Tỷ trọng KH duyệt",all.size?(100*t.approved.size/all.size).toLocaleString("vi-VN",{maximumFractionDigits:1})+"%":"—"],
-      ["Doanh số",fmt(t.sales)+" đ"],["KH đạt CK",fmt(t.won.size)],["Thưởng CK",fmt(t.bonus)+" đ"]]);
-  });
-  return '<h2>Tích lũy Shop sỉ theo mức đăng ký</h2><p class="sub">Tham gia = KH có doanh số dương / KH đã duyệt cùng mức (BC 5.8). Tỷ trọng tính trên toàn bộ KH sỉ đã duyệt trong miền, vùng đang chọn.</p>'+
-    (cards.length?'<div class="kpis">'+cards.join("")+'</div>':'<p>Chưa có dữ liệu Shop sỉ.</p>');
+  const keys=[...tiers.keys()].sort(),ts=keys.map(k=>tiers.get(k));
+  const names=keys.map(k=>"Mức "+(k==="1"?"A":k==="2"?"B":k));
+  return '<h2>Tích lũy Shop sỉ theo mức đăng ký</h2><p class="sub">Tham gia = KH có doanh số dương / KH đã duyệt cùng mức. Mức A · 5% từ 10 triệu, tối đa 1,5 triệu. Mức B · 3% từ 4 triệu, tối đa 750.000 đ.</p>'+
+    (ts.length?shopPlots([
+      ["Cơ cấu lượt duyệt",shopRing(names,ts.map(t=>t.approved.size),fmt(all.size),"KH duyệt")],
+      ["Tỷ lệ tham gia",shopBars(names,ts.map(t=>t.approved.size?100*t.active.size/t.approved.size:null),ts.map(t=>fmt(t.active.size)+' / '+fmt(t.approved.size)+' duyệt<br>'+(L54.length?fmt(t.reg.size)+' đăng ký':'Thiếu BC 5.4')),false,true)],
+      ["Doanh số theo mức",shopBars(names,ts.map(t=>t.sales),ts.map(()=>""),true)],
+      ["Thưởng chiết khấu",shopBars(names,ts.map(t=>t.bonus),ts.map(t=>fmt(t.won.size)+" KH đạt"),true)]
+    ]):'<p>Chưa có dữ liệu Shop sỉ.</p>');
 }
 function milkDashboard(rows){
   const stages=[0,1,2,3].map(()=>({n:0,qty:0,sales:0,cost:0}));
@@ -346,13 +368,13 @@ function milkDashboard(rows){
   }
   const total=stages[0].n;
   return '<h2>Trưng bày Shop sữa · '+fmt(total)+' KH đã duyệt</h2><p class="sub">Tham gia khi có bản ghi BC 7.2, kể cả chưa chấm. Các tỷ lệ tính trên KH được duyệt ở BC 5.4. Các nhóm bao gồm nhau, không cộng dồn.</p>'+
-    (total?'<div class="kpis">'+["Đã duyệt","Tham gia","Trade đạt","Đạt thưởng"].map((label,i)=>{
-      const s=stages[i];
-      return shopCard(label,s.n,total,[["Khách hàng",fmt(s.n)],["Sữa (thùng)",s.qty.toLocaleString("vi-VN",{maximumFractionDigits:2})],
-        ["Doanh số sữa",s.sales?fmt(s.sales)+" đ":"—"],["Chi phí thưởng",fmt(s.cost)+" đ"]]);
-    }).join("")+'</div><p class="sub">Doanh số sữa theo BC 5.8 cùng kỳ hoặc dữ liệu đã lưu. Dấu — khi bằng 0 hoặc thiếu dữ liệu.</p>':'<p>Chưa có KH được duyệt trong bộ lọc này.</p>');
+    (total?shopPlots([
+      ["Tỷ lệ tham gia",shopRing(["Tham gia","Chưa tham gia"],[stages[1].n,total-stages[1].n],M9CHARTS.pct(stages[1].n/total),"tham gia")],
+      ["Khách hàng theo giai đoạn",shopBars(["Duyệt","Tham gia","Trade đạt","Thưởng"],stages.map(s=>s.n),stages.map(s=>M9CHARTS.pct(s.n/total)))],
+      ["Doanh số sữa",shopBars(["Duyệt","Tham gia","Trade đạt","Thưởng"],stages.map(s=>s.sales||null),stages.map(s=>s.qty.toLocaleString("vi-VN",{maximumFractionDigits:2})+" thùng"),true)],
+      ["Chi phí thưởng / doanh số",shopBars(["Duyệt","Tham gia","Trade đạt","Thưởng"],stages.map(s=>s.sales>0?100*s.cost/s.sales:null),stages.map(s=>s.sales>0?"":"Thiếu DS"),false,true)+'<div class="shopKey">Tổng thưởng<b>'+fmt(stages[3].cost)+' đ</b></div>']
+    ])+'<p class="sub">Doanh số theo BC 5.8 cùng kỳ hoặc dữ liệu đã lưu. Tổng thưởng chỉ tính một lần.</p>':'<p>Chưa có KH được duyệt trong bộ lọc này.</p>');
 }
-
 var SCREEN="CTKM",DETPRE="",L54=[];
 function base(src,noq){var m=$("#fm").value,v=$("#fv").value,q=noq?"":N($("#fq").value);
   return src.filter(function(r){
@@ -1056,6 +1078,6 @@ afterLoad();
 })();
 </script>
 <script src="ui-kit.js?v=20261223b"></script><script src="m4-lib.js?v=20261223b"></script>
-<script src="m4-calc.js?v=20261228d"></script><script src="m4.js?v=20261223b"></script><script src="m4km.js?v=20261228c"></script><script src="m6-sellin.js?v=20261228b"></script><script src="m6-calc.js?v=20261228c"></script><script src="m6-budget.js?v=20261229c"></script>
+<script src="m4-calc.js?v=20261228d"></script><script src="m4.js?v=20261223b"></script><script src="m4km.js?v=20261228c"></script><script src="m6-sellin.js?v=20261228b"></script><script src="m6-calc.js?v=shopplots2"></script><script src="m6-budget.js?v=20261229c"></script>
 <script src="m7-calc.js?v=20261228d"></script>
-<script src="m7.js?v=20261229a"></script><script src="m9-charts.js?v=20261223b"></script><script src="m9-calc.js?v=20261229a"></script><script src="m9-trend.js?v=20261229c"></script><script src="m8-npp.js?v=20261223b"></script><script src="m5-nav.js?v=20261223b"></script><script src="m5-share.js?v=20261223b"></script></main></body></html>
+<script src="m7.js?v=20261229a"></script><script src="m9-charts.js?v=shopplots2"></script><script src="m9-calc.js?v=20261229a"></script><script src="m9-trend.js?v=shopplots2"></script><script src="m8-npp.js?v=20261223b"></script><script src="m5-nav.js?v=20261223b"></script><script src="m5-share.js?v=20261223b"></script></main></body></html>

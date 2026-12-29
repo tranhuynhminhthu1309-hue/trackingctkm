@@ -157,7 +157,15 @@
     out.sua = { state: st, actual: act === null ? null : rnd(act), notes: notes, drivers: sd, ckQuarter: ckq && ckq.full ? ckq.actual : null, parts: parts,
       detail: { head: ["Vùng", "Số KH đạt", "Thưởng trưng bày Shop sữa (đ)"], rows: shop.rows, extra: ckq && ckq.detail && inp.quarter ? ckq.detail : null } };
     var shopRows = (inp.cttb && inp.cttb.rows || []).filter(function (r) { return r[0] === "shop" && String(r[12] || "").charAt(3) !== "1"; }), shopDs = 0, shopDat = 0, cnSua = ((inp.cn && inp.cn.rows) || []).filter(function (x) { return x.ct === "sua"; }), cnMd = {};
-    shopRows.forEach(function (r) { shopDs += Number(r[9]) || 0; if (String(r[13]) === "1") shopDat++; });
+    // Cột 9 là số thùng. Lấy doanh số đồng từ BC 5.8 hoặc bản lưu CTTB.
+    var milkByCode = Object.create(null);
+    cnSua.forEach(function(x){
+      if(x.g && x.g.length >= 8) milkByCode[x.kh]=(milkByCode[x.kh]||0)+(+x.g[6]||0)+(+x.g[7]||0);
+    });
+    shopRows.forEach(function (r) {
+      var current=milkByCode[r[5]];
+      shopDs += current == null ? (Number(String(r[22]||"").split("\u241F")[3])||0) : current;
+       if (String(r[13]) === "1") shopDat++; });
     cnSua.forEach(function (x) { for (var i = 0; i < 10; i++) if (CN_WATER.indexOf(i) >= 0) cnMd[CN_GROUPS[i]] = (cnMd[CN_GROUPS[i]] || 0) + (Number(x.g && x.g[i]) || 0); });
     out.sua.ex = { ds: shopDs > 0 ? rnd(shopDs) : null, dsCost: shop.amount, mixDs: mixList(cnMd), mixCost: [], unit: "đ", kh: shopRows.length ? { dat: shopDat, tong: shopRows.length } : null, ckq: ckq && ckq.full ? { actual: ckq.actual, ds: ckq.ds, kh: ckq.kh } : null };
     out.hm = !m7 ? { state: "missing", actual: null, notes: ["Chưa đọc được dữ liệu Hàng mẫu CTKM của tháng " + inp.month + " (cần quyền admin hoặc chưa kết nối)."], detail: null }
