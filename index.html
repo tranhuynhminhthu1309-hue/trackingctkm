@@ -141,6 +141,8 @@ var V=function(s){return N(s).replace("TP HO CHI MINH","TP HCM")};
 var num=function(v){var n=Number(String(v).replace(/,/g,""));return isFinite(n)?n:0};
 var fmt=function(n){return Math.round(n).toLocaleString("vi-VN")};
 var API_URL="https://script.google.com/macros/s/AKfycbzB_k5_t_jOwDFMw1jEt3AwxJlumfgf2FJm2UmXhJF8gpd3Il_2zhIGVXI9fPNfDpn4/exec";
+/* Đồng bộ: mọi lần GHI thành công lên máy chủ (POST) phát sự kiện "ctkm:changed" để các màn (Tổng quan, Lũy kế, Ngân sách…) bỏ bộ nhớ đệm và đọc lại dữ liệu mới, không phải bấm Tải lại. */
+(function(){var f0=window.fetch,tm=0;if(!f0)return;window.fetch=function(u,o){var p=f0.apply(this,arguments);try{if(o&&String(o.method||"").toUpperCase()==="POST"&&String(u).indexOf(API_URL)===0){p.then(function(r){return r.clone().json()}).then(function(j){if(j&&j.ok!==false&&!j.authError){clearTimeout(tm);tm=setTimeout(function(){window.dispatchEvent(new Event("ctkm:changed"))},300)}}).catch(function(){})}}catch(e){}return p}})();
 var S500={"DONG BAC":1,"DUYEN HAI":1,"HA NOI 1":1,"HA NOI 2":1,"TAY BAC":1,"MIEN TRUNG 1":1}; // chỉ áp dụng cho tháng trước T11: vùng tính mức 500K, còn lại 1 triệu. Từ T11 mọi vùng tính mức 1 triệu
 var OLDR=function(){var m=curMonth();return !!m&&m<"2026-11"};
 var is500=function(v){return OLDR()&&!!S500[v]};
@@ -576,6 +578,8 @@ var IDB=function(f){return new Promise(function(ok){try{var q=indexedDB.open("m3
 var fileSave=function(k){var r=RAW[k];if(!r)return;IDB(function(o){return o.put({name:r.name,rows:r.rows,hi:r.hi,H:r.H,Ho:r.Ho,at:Date.now()},k)})};
 var fileDel=function(k){IDB(function(o){return o.delete(k)})};
 var RESTORING=false;
+/* các màn khác (VPKM, Sampling…) lấy lại đúng file đã tải ở Quản lý dữ liệu, không phải tải lại */
+window.M3FILES={get:function(k){if(RAW[k]&&RAW[k].rows)return Promise.resolve({name:RAW[k].name,rows:RAW[k].rows,at:RAW[k].at||null});return IDB(function(o){return o.get(k)}).then(function(v){return v&&v.rows?{name:v.name,rows:v.rows,at:v.at||null}:null})}};
 function restoreFiles(){return Promise.all(Object.keys(IDS).map(function(k){return IDB(function(o){return o.get(k)}).then(function(v){return[k,v]})})).then(function(a){var n=0;
   a.forEach(function(x){var k=x[0],v=x[1];if(!v||!v.rows||RAW[k])return;RAW[k]={name:v.name,rows:v.rows,hi:v.hi,H:v.H,Ho:v.Ho};MP[k]=autoMap(k,v.H);n++;
     var miss=SPEC[k].req.filter(function(q){return MP[k][q]<0}),st=$("#"+IDS[k][1]);st.className=miss.length?"":"ok";
@@ -971,6 +975,6 @@ afterLoad();
 })();
 </script>
 <script src="ui-kit.js?v=20261223b"></script><script src="m4-lib.js?v=20261223b"></script>
-<script src="m4-calc.js?v=20261228d"></script><script src="m4.js?v=20261223b"></script><script src="m4km.js?v=20261228c"></script><script src="m6-sellin.js?v=20261228b"></script><script src="m6-calc.js?v=20261228c"></script><script src="m6-budget.js?v=20261228b"></script>
+<script src="m4-calc.js?v=20261228d"></script><script src="m4.js?v=20261223b"></script><script src="m4km.js?v=20261228c"></script><script src="m6-sellin.js?v=20261228b"></script><script src="m6-calc.js?v=20261228c"></script><script src="m6-budget.js?v=20261229a"></script>
 <script src="m7-calc.js?v=20261228d"></script>
-<script src="m7.js?v=20261228d"></script><script src="m9-charts.js?v=20261223b"></script><script src="m9-calc.js?v=20261223b"></script><script src="m9-trend.js?v=20261223b"></script><script src="m8-npp.js?v=20261223b"></script><script src="m5-nav.js?v=20261223b"></script><script src="m5-share.js?v=20261223b"></script></main></body></html>
+<script src="m7.js?v=20261229a"></script><script src="m9-charts.js?v=20261223b"></script><script src="m9-calc.js?v=20261229a"></script><script src="m9-trend.js?v=20261229b"></script><script src="m8-npp.js?v=20261223b"></script><script src="m5-nav.js?v=20261223b"></script><script src="m5-share.js?v=20261223b"></script></main></body></html>

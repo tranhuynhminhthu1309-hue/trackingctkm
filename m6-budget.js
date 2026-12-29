@@ -33,8 +33,10 @@
     var p = fetch(API_URL + "?mod=m4&act=" + encodeURIComponent(act) + "&pin=" + encodeURIComponent(pin()) + (params || "") + "&t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(chk).then(function (j) { if (!j || j.ok === false) delete GC[key]; return j; }, function (e) { delete GC[key]; throw e; });
     GC[key] = { at: Date.now(), p: p }; return p;
   }
-  function post(act, b) { GC = {}; return fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ pin: pin(), mod: "m4", act: act }, b)) }).then(function (r) { return r.json(); }).then(chk); }
-  function getCttb(m) { return fetch(API_URL + "?mod=cttb&thang=" + encodeURIComponent(m) + "&pin=" + encodeURIComponent(pin()) + "&t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(chk); }
+  function post(act, b) { GC = {}; GCT = {}; return fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ pin: pin(), mod: "m4", act: act }, b)) }).then(function (r) { return r.json(); }).then(chk); }
+  var GCT = {};
+  function getCttb(m) { var c = GCT[m]; if (c && Date.now() - c.at < 45000) return c.p; var p = getCttb0(m); GCT[m] = { at: Date.now(), p: p }; p.catch(function () { delete GCT[m]; }); return p; }
+  function getCttb0(m) { return fetch(API_URL + "?mod=cttb&thang=" + encodeURIComponent(m) + "&pin=" + encodeURIComponent(pin()) + "&t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(chk); }
   function readAoa(f) { return typeof window.readFile === "function" ? window.readFile(f) : f.arrayBuffer().then(function (b) { var wb = XLSX.read(b, { type: "array" }); return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "" }); }); }
   function xl(sheets, name) { var wb = XLSX.utils.book_new(); sheets.forEach(function (s) { XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(s[1]), String(s[0]).replace(/[\\\/?*\[\]:]/g, " ").slice(0, 31)); }); XLSX.writeFile(wb, name + ".xlsx"); }
   var G = function (k) { return window[k]; };
@@ -43,7 +45,8 @@
   function snapshotOld() {
     var T = null; try { if (typeof window.applySua === "function") window.applySua(); T = typeof window.suaTotals === "function" ? window.suaTotals() : null; } catch (e) { T = null; }
     var rows = (G("ROWS") || []).map(function (r) { return { loai: r.loai, key: r.key, vung: r.vung, tt: r.tt, ds: r.ds, ck: r.ck, vk: r.vk }; });
-    return { rows: rows, names: G("NAMES") || {}, T: T ? { full: !!T.full } : { full: false } };
+    var sl = { si: 0, sua: 0, has: false }; try { var D = G("DBM") || {}; Object.keys(D).forEach(function (v) { sl.has = true; sl.si += Number(D[v].si) || 0; sl.sua += Number(D[v].sua) || 0; }); } catch (e) {} /* số suất được duyệt (định biên) của tháng đang nạp */
+    return { rows: rows, names: G("NAMES") || {}, T: T ? { full: !!T.full } : { full: false }, slots: sl.has ? { si: sl.si, sua: sl.sua } : null };
   }
   function ensureOld(m) {
     if (typeof window.loadServer !== "function" || typeof window.curMonth !== "function") return Promise.resolve(null);
@@ -67,12 +70,12 @@
         var inp = { month: m, basic: { agg: run ? km.agg : [], run: run }, clear: { agg: run ? km.agg : [], run: run }, old: old, cttb: { rows: rows, has: rows.some(function (x) { return x[0] !== "META"; }) }, prices: S.gia || [], cfg: S.ns.cfg, priceAt: K.priceAt, quarter: false, cn: { rows: cnr }, m7: (window.M7CALC && r[4] && r[4].ok && r[4].month === m) ? C.m7Pack(window.M7CALC, r[4], { month: m, prices: S.gia || [], priceAt: K.priceAt }) : null };
         var res = C.monthResult(inp), ck = old ? C.oldGroups(old.rows, old.names, old.T).suaCk : null;
         var m7d = r[4] && r[4].ok && r[4].month === m ? r[4] : null;
-        return (S.cache[m] = { res: res, suaCk: ck, hasOld: !!old, at: new Date(), si: m7d ? { rows: m7d.si || [], cfg: m7d.sicfg || null } : null });
+        return (S.cache[m] = { res: res, suaCk: ck, hasOld: !!old, slots: old ? old.slots : null, at: new Date(), si: m7d ? { rows: m7d.si || [], cfg: m7d.sicfg || null } : null });
       })();
     });
   }
   function loadAll(force) {
-    if (force) { S.cache = {}; GC = {}; if (window.clearMonthCache) window.clearMonthCache(); }
+    if (force) { S.cache = {}; GC = {}; GCT = {}; if (window.clearMonthCache) window.clearMonthCache(); }
     S.busy = "Đang tải số liệu..."; S.err = ""; S.loadedPin = pin(); render();
     return Promise.all([get("ns.init"), get("init"), get("km.init", "")]).then(function (r) {
       var ns = r[0], gi = r[1], km = r[2];
@@ -92,7 +95,7 @@
     S.busy = "Đang tính tháng " + S.month + "..."; render();
     var ms = S.view === "quarter" ? C.quarterOf(S.month) : [S.month], out = [], chain = Promise.resolve(), cur = S.month, pm = C.prevMonth(cur);
     ms.forEach(function (m) { // tải trước các lời gọi máy chủ của mọi tháng cùng lúc (đọc song song); phần nạp màn Số suất cũ vẫn tuần tự vì dùng chung biến của màn cũ
-      get("km.init", "&thang=" + encodeURIComponent(m)).catch(function () {}); get("cn.get", "&thang=" + encodeURIComponent(m)).catch(function () {}); get("m7.get", "&thang=" + encodeURIComponent(m)).catch(function () {}); });
+      get("km.init", "&thang=" + encodeURIComponent(m)).catch(function () {}); get("cn.get", "&thang=" + encodeURIComponent(m)).catch(function () {}); get("m7.get", "&thang=" + encodeURIComponent(m)).catch(function () {}); getCttb(m).catch(function () {}); });
     ms.forEach(function (m) { chain = chain.then(function () { S.busy = "Đang đọc số liệu tháng " + m + "..."; render(); return computeMonth(m); }).then(function (c) { out.push({ month: m, c: c }); }); });
     return chain.then(function () {
       var list = out.map(function (x) { return { month: x.month, groups: C.withBudget(x.c.res, budgetsOf(x.month)) }; });
@@ -302,10 +305,12 @@
   window.M6X = {
     ready: function () { return S.ns && S.loadedPin === pin() ? Promise.resolve(true) : loadAll(false).then(function () { return !!S.ns; }, function () { return false; }); },
     months: function () { return (S.months || []).slice().sort(); },
-    month: function (m) { return computeMonth(m).then(function (c) { var sv = sellinOf(c); return { month: m, groups: C.withBudget(c.res, budgetsOf(m)), suaCk: c.suaCk, hasOld: c.hasOld, sellin: sv.total, sellinPlan: sv.cfg ? Number(sv.cfg.plan) || 0 : 0 }; }); },
+    month: function (m) { return computeMonth(m).then(function (c) { var sv = sellinOf(c); return { month: m, groups: C.withBudget(c.res, budgetsOf(m)), suaCk: c.suaCk, hasOld: c.hasOld, slots: c.slots || null, sellin: sv.total, sellinPlan: sv.cfg ? Number(sv.cfg.plan) || 0 : 0 }; }); },
     restore: function (m) { return ensureOld(m); },
-    clear: function () { S.cache = {}; GC = {}; }
+    clear: function () { S.cache = {}; GC = {}; GCT = {}; },
+    prefetch: function (ms) { (ms || []).forEach(function (m) { get("km.init", "&thang=" + encodeURIComponent(m)).catch(function () {}); get("cn.get", "&thang=" + encodeURIComponent(m)).catch(function () {}); get("m7.get", "&thang=" + encodeURIComponent(m)).catch(function () {}); getCttb(m).catch(function () {}); }); }
   };
+  window.addEventListener("ctkm:changed", function () { S.cache = {}; GC = {}; GCT = {}; S.loadedPin = null; if (window.clearMonthCache) window.clearMonthCache(); });
   function show() { sec.hidden = false; if (!S.ns || S.loadedPin !== pin()) loadAll(false); else render(); }
   function hide() { sec.hidden = true; if (dlg.open) dlg.close(); }
   window.M6 = { show: show, hide: hide, state: S, saveCn: saveCn };

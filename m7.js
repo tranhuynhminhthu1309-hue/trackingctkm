@@ -50,6 +50,7 @@
       S.cfg = { hm: clone(d.hmcfg) || { lines: [] }, sp: clone(d.spcfg) || { lines: [] }, pg: Object.assign(clone(C.DEFAULT_PG), clone(d.pgcfg) || {}), vp: clone(d.vpcfg) || clone(C.DEFAULT_VP), sb: Object.assign(clone(C.DEFAULT_SB), clone(d.sbcfg) || {}) };
       S.sbRows = clone(d.sb) || []; S.defSb = !d.sbcfg; S.sbDirty = false; S.sbMsg = "";
       S.pgRows = clone(d.pg) || []; S.defPg = !d.pgcfg; S.defVp = !d.vpcfg; S.dirty = false; S.busy = ""; render();
+      if (S.kind === "vp" && !(d.vp || []).length) useStored22(true); /* chưa có vật phẩm KM tháng này: tự lấy BC 2.2 đã tải ở Quản lý dữ liệu */
     }).catch(function (e) { S.busy = ""; S.err = "Không kết nối được máy chủ: " + e.message; render(); });
   }
   function show(kind) { S.kind = KINDS[kind] ? kind : "hm"; S.flash = ""; sec.hidden = false; if (!S.data || S.loadedPin !== pin()) load(); else { S.stage = null; render(); } }
@@ -156,7 +157,7 @@
       c.groups.map(function (g, i) { return '<tr data-i="' + i + '"><td><input data-g="ten" value="' + E(g.ten) + '"></td><td><input class="w" style="width:260px" data-g="tuKhoa" value="' + E(g.tuKhoa) + '"></td><td><input type="number" min="0" step="any" data-g="gia" value="' + g.gia + '"></td><td><button class="m7gx" data-i="' + i + '">✕</button></td></tr>'; }).join("") + '</tbody></table></div><div class="fl" style="margin-top:8px"><button id="m7gadd">+ Thêm nhóm</button><button id="m7save" class="pri">Lưu cấu hình</button>' + (S.dirty ? '<span class="nt">Có thay đổi chưa lưu.</span>' : "") + "</div></div>";
   }
   function viewVp() {
-    var d = S.data, cfg = d.vpcfg || C.DEFAULT_VP, h = vpCfgCard() + upload("m7f", "BC 2.2 Sell-Out (file cả tháng; lưu tất cả tháng có trong file, thay dữ liệu cũ của các tháng đó)", false) + (S.stage ? stageHtml("Xem trước BC 2.2 — dòng vật phẩm khuyến mãi", S.stage.rows.length, S.stage.errors, "Lưu vật phẩm KM (" + S.stage.months.join(", ") + ")") : "");
+    var d = S.data, cfg = d.vpcfg || C.DEFAULT_VP, h = vpCfgCard() + '<div class="card"><div class="fl"><button id="m7u22" class="pri">Dùng BC 2.2 đã tải ở Quản lý dữ liệu</button><span class="nt">Không cần tải lại file; hoặc chọn file khác bên dưới.</span></div></div>' + upload("m7f", "BC 2.2 Sell-Out (file cả tháng; lưu tất cả tháng có trong file, thay dữ liệu cũ của các tháng đó)", false) + (S.stage ? stageHtml("Xem trước BC 2.2 — dòng vật phẩm khuyến mãi", S.stage.rows.length, S.stage.errors, "Lưu vật phẩm KM (" + S.stage.months.join(", ") + ")") : "");
     var res = C.calcVp(cfg, d.vp), tt = res.total, gs = res.groups; S._res = { vp: res };
     h += '<div class="kp"><div class="k"><span>Tổng giá trị VPKM</span><b>' + nf(tt.value) + ' đ</b></div>' + gs.map(function (g) { return '<div class="k"><span>' + E(g.ten) + " × " + nf(g.gia) + 'đ</span><b>' + nd(tt.qty[g.ten] || 0) + "</b></div>"; }).join("") + "</div>";
     var t = '<div class="tw"><table class="kt">' + th([["Miền"], ["Vùng"], ["NPP"]].concat(gs.map(function (g) { return [g.ten, 1]; })).concat([["Giá trị (đ)", 1]])) + "<tbody>" + res.rows.map(function (r) { return "<tr><td>" + E(r.mien) + "</td><td>" + E(r.vung) + "</td><td>" + E(r.npp) + "</td>" + gs.map(function (g) { return '<td class="n">' + nd(r.qty[g.ten] || 0) + "</td>"; }).join("") + '<td class="n">' + nf(r.value) + "</td></tr>"; }).join("") + '<tr class="tot"><td colspan="3">Tổng</td>' + gs.map(function (g) { return '<td class="n">' + nd(tt.qty[g.ten] || 0) + "</td>"; }).join("") + '<td class="n">' + nf(tt.value) + "</td></tr></tbody></table></div>";
@@ -181,7 +182,7 @@
   function viewSb() {
     var d = S.data, rows = S.sbRows || [], cfgSaved = d.sbcfg || C.DEFAULT_SB, res = C.calcSb(cfgSaved, rows, opts()), tt = res.total, gn = (cfgSaved.groups || []).map(function (g) { return g.ten; }).concat(["Khác"]);
     S._res = { sb: res, gn: gn };
-    var h = sbCfgCard() + '<div class="card"><h3 style="margin:0 0 6px">Dữ liệu buổi Sampling</h3><p class="nt">Bước 1: tải file Check-in (buổi, điểm bán, giờ chụp). Bước 2: tải BC 2.2 (cả tháng) để lấy hàng bán và doanh số đúng KH + ngày của từng buổi. Sau đó bấm Lưu danh sách buổi.</p><div class="fl"><label>1. File Check-in<br><input type="file" id="m7fc" accept=".xlsx,.xls,.xlsb,.csv"></label><label>2. BC 2.2<br><input type="file" id="m7f22" accept=".xlsx,.xls,.xlsb,.csv"></label><button id="m7sbrows" class="pri"' + (S.sbDirty && rows.length ? "" : " disabled") + '>Lưu danh sách buổi</button></div>' + (S.sbMsg ? '<div class="nt">' + S.sbMsg + "</div>" : "") + (S.sbDirty ? '<div class="nt">Có thay đổi chưa lưu.</div>' : "") + "</div>";
+    var h = sbCfgCard() + '<div class="card"><h3 style="margin:0 0 6px">Dữ liệu buổi Sampling</h3><p class="nt">Bước 1: tải file Check-in (buổi, điểm bán, giờ chụp). Bước 2: tải BC 2.2 (cả tháng) để lấy hàng bán và doanh số đúng KH + ngày của từng buổi. Sau đó bấm Lưu danh sách buổi.</p><div class="fl"><label>1. File Check-in<br><input type="file" id="m7fc" accept=".xlsx,.xls,.xlsb,.csv"></label><label>2. BC 2.2<br><input type="file" id="m7f22" accept=".xlsx,.xls,.xlsb,.csv"></label><button id="m7sb22s">2. Dùng BC 2.2 đã tải ở Quản lý dữ liệu</button><button id="m7sbrows" class="pri"' + (S.sbDirty && rows.length ? "" : " disabled") + '>Lưu danh sách buổi</button></div>' + (S.sbMsg ? '<div class="nt">' + S.sbMsg + "</div>" : "") + (S.sbDirty ? '<div class="nt">Có thay đổi chưa lưu.</div>' : "") + "</div>";
     h += '<div class="kp"><div class="k"><span>Ngân sách Sampling (hàng mẫu buổi đạt)</span><b>' + nf(tt.hm) + ' đ</b></div><div class="k"><span>Buổi đạt / tổng buổi</span><b>' + tt.dat + " / " + tt.buoi + '</b></div><div class="k"><span>Doanh số các buổi (BC 2.2)</span><b>' + nf(tt.ds) + " đ</b></div></div>";
     var lvl = S.level === "mien" || S.level === "vung" || S.level === "npp" ? S.level : "vung", key = lvl === "npp" ? "nppTen" : lvl;
     var by = C.groupBy(res.rows.map(function (r) { return { mien: r.mien, vung: r.vung, nppTen: (r.npp ? r.npp + " - " : "") + r.nppTen, buoi: 1, dat: r.dat, ds: r.ds, hm: r.hm }; }), key, ["buoi", "dat", "ds", "hm"]);
@@ -197,9 +198,24 @@
   function readSheets(f) {
     return f.arrayBuffer().then(function (b) { var wb = XLSX.read(b, { type: "array", cellDates: true }); return wb.SheetNames.map(function (n) { return { name: n, aoa: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: "" }) }; }); });
   }
+  /* BC 2.2 đã tải ở Quản lý dữ liệu (File doanh số sell-out): dùng lại, không phải tải lần nữa */
+  function stored22() { return window.M3FILES ? window.M3FILES.get("fso") : Promise.resolve(null); }
+  function stageVp(aoa, name, auto) {
+    var r = C.parseSellOutAoa(aoa, S.cfg.vp), ms = {}; r.rows.forEach(function (x) { ms[x.month] = 1; });
+    if (auto && !r.rows.length) return false; S.stage = { kind: "vp", rows: r.rows, errors: r.errors, months: Object.keys(ms).sort(), src: name }; return true;
+  }
+  function useStored22(auto) {
+    return stored22().then(function (f) {
+      if (!f) { if (!auto) { S.err = "Chưa có BC 2.2 ở Quản lý dữ liệu (mục Dữ liệu trưng bày → File doanh số). Tải file đó một lần là dùng được cho mọi màn."; render(); } return; }
+      S.busy = ""; if (stageVp(f.rows, f.name, auto)) { S.flash = "Đã lấy BC 2.2 từ Quản lý dữ liệu: " + f.name + ". Kiểm tra bản xem trước rồi bấm lưu."; } render();
+    });
+  }
   function onSbFile(f, which) {
     if (!f) return; S.err = ""; S.flash = ""; S.busy = "Đang đọc file " + f.name + "..."; render();
-    readSheets(f).then(function (sheets) {
+    readSheets(f).then(function (sheets) { onSbSheets(sheets, which); }).catch(function (e) { S.busy = ""; S.err = "Không đọc được file: " + e.message; render(); });
+  }
+  function onSbSheets(sheets, which) {
+    try {
       S.busy = "";
       var aoa = sheets[0].aoa, hit = null, firstErr = null;
       for (var q = 0; q < sheets.length && !hit; q++) {
@@ -220,7 +236,7 @@
         S.sbMsg = "BC 2.2: ghép được <b>" + n + " / " + S.sbRows.length + "</b> buổi có hàng bán" + (s.extra ? "; có " + s.extra + " KH kênh Sampling có đơn nhưng không nằm trong file Check-in (không tính)" : "") + (s.errors.length ? "; " + s.errors.length + " dòng lỗi" : "") + ". Buổi không ghép được (Sampling tập trung ở chợ chưa có mã KH, hoặc không có đơn) sẽ không đạt.";
       }
       render();
-    }).catch(function (e) { S.busy = ""; S.err = "Không đọc được file: " + e.message; render(); });
+    } catch (e) { S.busy = ""; S.err = "Không đọc được file: " + e.message; render(); }
   }
   function render() {
     var k = KINDS[S.kind], h = '<div class="card"><h2 style="margin-top:0">' + E(k.t) + "</h2><p class=\"nt\">" + E(k.d) + "</p>" +
@@ -286,6 +302,8 @@
     else if (b.id === "m7padd") { S.pgf = { ten: "", vung: "" }; S.pgRows.push({ _new: 1, ngay: "", ma: "", ten: "", mien: "", vung: "", npp: "", nppTen: "", diem: "", diemTen: "", tinh: "", buoi: 1, thung: 0, hts: 0, stcCam: 0, stcBerry: 0, opao: 0, yogurt: 0, adcaYo: 0, adcaDau: 0 }); render(); var sc = q("#m7pe .pgt"); if (sc) sc.scrollTop = sc.scrollHeight; }
     else if (b.className === "m7px") { S.pgRows.splice(+b.dataset.i, 1); render(); }
     else if (b.id === "m7psave") { var okRows = S.pgRows.filter(function (r) { return r.ma || r.ten; }); if (okRows.length !== S.pgRows.length) { S.err = "Mỗi dòng cần Tên PG."; render(); return; } if (!okRows.length) { S.err = "Chưa có dòng nào để lưu."; render(); return; } save("pg", okRows.map(function (r) { var o = Object.assign({}, r); delete o.line; delete o._new; o.ngay = C.dateIso(o.ngay); return o; })); }
+    else if (b.id === "m7u22") { S.err = ""; S.busy = "Đang đọc BC 2.2..."; render(); useStored22(false); }
+    else if (b.id === "m7sb22s") { S.err = ""; if (!(S.sbRows || []).length) { S.err = "Tải file Check-in trước (cần danh sách buổi để ghép BC 2.2)."; render(); return; } S.busy = "Đang đọc BC 2.2..."; render(); stored22().then(function (f) { if (!f) { S.busy = ""; S.err = "Chưa có BC 2.2 ở Quản lý dữ liệu (File doanh số)."; render(); return; } onSbSheets([{ name: "", aoa: f.rows }], "22"); }); }
     else if (b.id === "m7sno") { S.stage = null; render(); }
     else if (b.id === "m7sok" && S.stage) {
       var st = S.stage, items = st.rows.map(function (x) { var o = Object.assign({}, x); delete o.line; return o; });
