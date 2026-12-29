@@ -85,7 +85,7 @@ body.m3on #intro,body.m3on #sync,body.m3on #upc,body.m3on #warns,body.m3on #out{
 <div id="out" hidden>
 <div class="bar fb"><select id="fth" aria-label="Tháng"></select><select id="fm" aria-label="Miền"></select><select id="fv" aria-label="Vùng"></select><input id="fq" type="search" placeholder="Tìm miền, vùng, NPP, chương trình" aria-label="Tìm kiếm"><span class="sp"></span><button id="bnsi" hidden>💰 Chi tiết tiền thưởng</button><button id="bnsua" hidden>💰 Chi tiết tiền thưởng</button><button id="exp">⬇ Xuất Excel (theo bộ lọc)</button></div>
 <div class="seg" id="tabs" style="margin-bottom:10px"><button data-v="CTKM" class="on">CTKM · Frozen / STC / Opao / ADCA / Yogurt</button><button data-v="CTTL">CTTL · Shop sỉ / Shop sữa</button></div>
-<div class="kpis" id="kpis"></div>
+<div class="kpis" id="kpis"></div><div id="siDash"></div>
 <section class="card"><h2>Danh mục chương trình</h2><div class="seg" id="chips"></div>
 <div class="bar" style="margin:12px 0"><div class="seg" id="smode"><button data-v="v" class="on">Xem theo vùng</button><button data-v="n">Xem theo NPP</button></div><div class="seg" id="sst"><button data-v="" class="on">Tất cả</button><button data-v="s0">Bình thường</button><button data-v="s1">Sắp đầy</button><button data-v="s2">Vượt định biên</button></div><button id="clr">Xóa bộ lọc</button></div>
 <div class="tw"><table id="tbl"><thead><tr id="th"></tr></thead><tbody id="tb"></tbody></table></div>
@@ -111,7 +111,7 @@ body.m3on #intro,body.m3on #sync,body.m3on #upc,body.m3on #warns,body.m3on #out{
 <div id="m3warns" style="margin-bottom:12px"></div>
 <div id="m3out" hidden>
 <div class="bar fb"><select id="m3fk" aria-label="Kỳ báo cáo"></select><select id="m3fm" aria-label="Miền"></select><select id="m3fv" aria-label="Vùng"></select><select id="m3fn" aria-label="NPP"></select><select id="m3fp" aria-label="Chương trình"><option value="">Tất cả chương trình</option><option value="sua">Trưng bày Sữa</option><option value="fz">Frozen thường</option><option value="ww">Tủ đông Want Want</option><option value="shop">Shop Sữa</option></select><button id="m3rs">Xóa bộ lọc</button></div>
-<div class="kpis" id="m3kpi"></div>
+<div class="kpis" id="m3kpi"></div><div id="milkDash"></div>
 <div id="m3tabs4"></div>
 <section class="card" id="m3ov"><h2>Tổng quan theo vùng / NPP</h2>
 <div class="bar"><div class="seg" id="m3ovm"><button data-v="v" class="on">Xem theo vùng</button><button data-v="n">Xem theo NPP</button></div><button id="m3bnq" hidden>💰 Chi tiết tiền thưởng</button><span class="sub" style="margin:0">Bấm vào tên vùng/NPP hoặc con số để lọc và xem chi tiết khách hàng bên dưới.</span></div>
@@ -287,6 +287,72 @@ function uniq(a){return a.filter(function(x,i){return a.indexOf(x)===i})}
 function fill(s,all,vals){s.innerHTML='<option value="">'+all+'</option>'+uniq(vals).map(function(x){return '<option>'+E(x)+'</option>'}).join("")}
 function fillV(){var m=$("#fm").value;fill($("#fv"),"Tất cả vùng",ROWS.filter(function(r){return !m||r.mien===m}).map(function(r){return r.vung}))}
 function fillN(){}
+function shopCard(title,count,total,rows){
+  const pct=total?100*count/total:0;
+  return '<div class="k"><h3>'+E(title)+'</h3><div class="big">'+
+    (total?pct.toLocaleString("vi-VN",{maximumFractionDigits:1})+"%":"—")+
+    '</div><div class="meter"><i style="background:var(--acc);width:'+pct+'%"></i></div>'+
+    rows.map(([label,value])=>'<div class="row"><span>'+label+'</span><b>'+value+'</b></div>').join("")+'</div>';
+}
+function wholesaleDashboard(){
+  const m=$("#fm").value,v=$("#fv").value;
+  const tiers=new Map(), all=new Set();
+  function tier(x){
+    if(x.p!=="si")return;
+    const region=DBM[x.vk]||{};
+    if((m&&(region.mien||x.mien||"")!==m)||(v&&(region.vung||x.v)!==v))return;
+    const key=x.m||"Chưa rõ";
+    if(!tiers.has(key))tiers.set(key,{reg:new Set(),approved:new Set(),active:new Set(),won:new Set(),sales:0,bonus:0});
+    return tiers.get(key);
+  }
+  for(const x of L54){
+    if(x.st==="rej")continue;
+    const t=tier(x);
+    if(t)t.reg.add(x.k);
+  }
+  for(const x of L58){
+    const t=tier(x);
+    if(!t)continue;
+    all.add(x.k);
+    t.approved.add(x.k);
+    if(x.ds>0)t.active.add(x.k);
+    const reward=ckAmt("si",x.m,x.ds);
+    if(reward)t.won.add(x.k);
+    t.sales+=x.ds;
+    t.bonus+=reward;
+  }
+  const cards=Array.from(tiers.keys()).sort().map(key=>{
+    const t=tiers.get(key);
+    const name=key==="1"?"A · 5% từ 10 triệu · trần 1,5 triệu":key==="2"?"B · 3% từ 4 triệu · trần 750.000":key+" · Chưa có quy tắc CK";
+    return shopCard("Mức "+name,t.active.size,t.approved.size,[
+      ["Có doanh số / duyệt",fmt(t.active.size)+" / "+fmt(t.approved.size)],
+      ["Đăng ký",L54.length?fmt(t.reg.size):"Thiếu BC 5.4"],
+      ["Tỷ trọng KH duyệt",all.size?(100*t.approved.size/all.size).toLocaleString("vi-VN",{maximumFractionDigits:1})+"%":"—"],
+      ["Doanh số",fmt(t.sales)+" đ"],["KH đạt CK",fmt(t.won.size)],["Thưởng CK",fmt(t.bonus)+" đ"]]);
+  });
+  return '<h2>Tích lũy Shop sỉ theo mức đăng ký</h2><p class="sub">Tham gia = KH có doanh số dương / KH đã duyệt cùng mức (BC 5.8). Tỷ trọng tính trên toàn bộ KH sỉ đã duyệt trong miền, vùng đang chọn.</p>'+
+    (cards.length?'<div class="kpis">'+cards.join("")+'</div>':'<p>Chưa có dữ liệu Shop sỉ.</p>');
+}
+function milkDashboard(rows){
+  const stages=[0,1,2,3].map(()=>({n:0,qty:0,sales:0,cost:0}));
+  for(const r of rows){
+    if(r.p!=="shop"||r.out||!r.ap)continue;
+    const last=r.kq?3:r.tdOk?2:r.td&&r.td!=="Chưa có dữ liệu Trade"?1:0;
+    for(let i=0;i<=last;i++){
+      const s=stages[i];
+      s.n++;s.qty+=r.ds;s.sales+=r.dss||0;
+      if(r.kq)s.cost+=r.qua;
+    }
+  }
+  const total=stages[0].n;
+  return '<h2>Trưng bày Shop sữa · '+fmt(total)+' KH đã duyệt</h2><p class="sub">Tham gia khi có bản ghi BC 7.2, kể cả chưa chấm. Các tỷ lệ tính trên KH được duyệt ở BC 5.4. Các nhóm bao gồm nhau, không cộng dồn.</p>'+
+    (total?'<div class="kpis">'+["Đã duyệt","Tham gia","Trade đạt","Đạt thưởng"].map((label,i)=>{
+      const s=stages[i];
+      return shopCard(label,s.n,total,[["Khách hàng",fmt(s.n)],["Sữa (thùng)",s.qty.toLocaleString("vi-VN",{maximumFractionDigits:2})],
+        ["Doanh số sữa",s.sales?fmt(s.sales)+" đ":"—"],["Chi phí thưởng",fmt(s.cost)+" đ"]]);
+    }).join("")+'</div><p class="sub">Doanh số sữa theo BC 5.8 cùng kỳ hoặc dữ liệu đã lưu. Dấu — khi bằng 0 hoặc thiếu dữ liệu.</p>':'<p>Chưa có KH được duyệt trong bộ lọc này.</p>');
+}
+
 var SCREEN="CTKM",DETPRE="",L54=[];
 function base(src,noq){var m=$("#fm").value,v=$("#fv").value,q=noq?"":N($("#fq").value);
   return src.filter(function(r){
@@ -320,6 +386,7 @@ function render(){applySua();var old=OLDR();var nw=NEWM();GL.k78=old?"On top Fro
   var P=function(f){return k.filter(f)};
   $("#kpis").innerHTML=ct?kpi("CTTL Shop sỉ",P(function(r){return r.key==="si"}),"cttl")+kpi("CTTL Shop sữa",P(function(r){return r.key==="sua"}),"cttl"):
     kpi("On top Frozen 78ml",P(function(r){return gk(r)==="k78"}),"đơn")+kpi("On top STC",P(function(r){return r.key==="stc"}),"đơn")+(SPLIT?kpi("On top Opao",P(function(r){return r.key==="opao"}),"đơn")+kpi("On top ADCA",P(function(r){return r.key==="adca"}),"đơn")+kpi(NEWM()?"On top Yogurt Drink":"On top Yogurt",P(function(r){return r.key==="yo"}),"đơn")+(NEWM()?kpi("On top Jelly mức 1",P(function(r){return r.key==="jl"}),"đơn")+kpi("On top Jelly mức 2",P(function(r){return r.key==="j2"}),"đơn"):""):kpi("On top Opao + ADCA",P(function(r){return r.key==="oa"}),"đơn"))+(ct?"":otTotal(P(function(r){return gk(r)==="k78"||["stc","opao","adca","yo","jl","j2","oa"].indexOf(r.key)>=0||(DYN[r.key]&&DYN[r.key].c==="xo")})))+(ct?"":[["xo","On top mới (tự nhận diện)"],["xp","Chờ kiểm tra (chưa phân loại)"]].map(function(x){var q=P(function(r){return DYN[r.key]&&DYN[r.key].c===x[0]});return q.length?dkpi(x[1],q):""}).join(""));
+  $("#siDash").innerHTML=ct&&CHIP==="si"?wholesaleDashboard():"";
   $("#th").innerHTML=(nm?(ct?["NPP","Đăng ký","Đã duyệt","Tỷ lệ duyệt","Doanh số","Tiền chiết khấu"]:["NPP","Số đơn","Doanh số","Tiền chiết khấu"]):(ct?["Vùng","Định biên","Đăng ký","Đã duyệt","% sử dụng","Tỷ lệ duyệt","Doanh số","Tiền chiết khấu","Trạng thái"]:["Vùng","Định biên","Số đơn","Chênh lệch","% sử dụng","Doanh số","Tiền chiết khấu","Trạng thái"])).map(function(x){return '<th>'+x+'</th>'}).join("");
   var h="",last="",bt=function(i,n){return '<button class="lk" data-i="'+i+'">'+fmt(n)+'</button>'},rt=function(a,b){return b?Math.round(a/b*100)+"%":"—"},td=function(x){return '<td>'+x+'</td>'};
   rs.forEach(function(r,i){var g=gk(r);
@@ -451,7 +518,7 @@ $("#smode").onclick=function(e){var b=e.target.closest("button");if(b){MODE=b.da
 $("#sst").onclick=function(e){var b=e.target.closest("button");if(b){STF=b.dataset.v;segOn("#sst",STF);render()}};
 $("#tabs").onclick=function(e){var b=e.target.closest("button");if(b){SCREEN=b.dataset.v;CHIP="";STF="";segOn("#tabs",SCREEN);segOn("#sst","");fillP();render()}};
 $("#chips").onclick=function(e){var b=e.target.closest("button");if(b){CHIP=b.dataset.v;segOn("#chips",CHIP);render()}};
-$("#clr").onclick=function(){$("#fm").value="";fillV();$("#fq").value="";CHIP="";STF="";segOn("#chips","");segOn("#sst","");render()};
+$("#clr").onclick=function(){$("#fm").value="";fillV();$("#fq").value="";CHIP=document.body.classList.contains("m5c-si")?"si":document.body.classList.contains("m5c-sua")?"sua":"";STF="";segOn("#chips","");segOn("#sst","");render()};
 $("#dlg").onclick=function(e){var r=this.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)this.close()};
 $("#exp").onclick=function(){var nm=MODE==="n",ct=SCREEN==="CTTL",rt=function(a,b){return b?a/b:null};
   var H=nm?(ct?["Miền","Vùng","Mã NPP","Tên NPP","Chương trình","Đăng ký","Đã duyệt","Tỷ lệ duyệt","Doanh số","Tiền chiết khấu"]:["Miền","Vùng","Mã NPP","Tên NPP","Chương trình","Số đơn","Doanh số","Tiền chiết khấu"]):(ct?["Miền","Vùng","Chương trình","Định biên","Đăng ký","Đã duyệt","% sử dụng","Tỷ lệ duyệt","Doanh số","Tiền chiết khấu"]:["Miền","Vùng","Chương trình","Định biên","Số đơn","Chênh lệch","% sử dụng","Doanh số","Tiền chiết khấu"]);
@@ -498,7 +565,7 @@ function loadServer(t,force){
     j.dinhbien.forEach(function(r){var _d=db[V(r[1])]={mien:r[0],vung:r[1],k5:nz(r[2]),k1:nz(r[3]),stc:nz(r[4]),si:nz(r[6]),sua:nz(r[7])};var q=String(r[5]);if(q.indexOf("|")>=0){var qq=q.split("|");_d.opao=nz(qq[0]);_d.adca=nz(qq[1]);_d.yo=nz(qq[2]);_d.jl=qq.length>3?nz(qq[3]):null;_d.j2=qq.length>4?nz(qq[4]):null}else _d.oa=nz(q)});
     j.donhang.forEach(function(r){var o={id:String(r[0]),ng:r[1],mp:String(r[2]),np:r[3],v:r[4],stc:+r[5]||0,stcd:+r[6]||0,k:+r[7]||0,kq:0,yq:0,jq:0,jd:0,oa:+r[8]||0,op:0,ad:0,yo:0,codes:{},nm:{},ck:{},cd:{}};var q8=String(r[8]);if(q8.indexOf("|")>=0){var a8=q8.split("|");o.op=+a8[0]||0;o.ad=+a8[1]||0;o.yo=+a8[2]||0;o.kq=+a8[3]||0;o.yq=+a8[4]||0;o.jq=+a8[5]||0;o.jd=+a8[6]||0;o.oa=o.op+o.ad}else o.leg=1;String(r[10]||"").split("||").forEach(function(x){var i=x.indexOf("::");if(i>0){var k=x.slice(0,i);if(k.indexOf("CK:")===0)o.ck[k.slice(3)]=+x.slice(i+2)||0;else if(k.indexOf("DS:")===0)o.cd[k.slice(3)]=+x.slice(i+2)||0;else o.nm[k]=x.slice(i+2)}});String(r[9]).split(",").forEach(function(c){c=c.trim();if(c)o.codes[c]=1});O[o.id]=o});
     CTG={};j.ctkm.forEach(function(r){ct[r[0]]=r[1];CTG[r[0]]=r[2]||""});DBM=db;
-    build(db,{O:O,skip:0},j.cttl.map(function(r){return{vk:V(r[0]),v:r[0],p:r[1],k:String(r[2]),kn:r[3],mp:String(r[4]),np:r[5],lv:unpackLv(r[6]).lv,m:unpackLv(r[6]).m,mien:unpackLv(r[6]).mien,tinh:unpackLv(r[6]).tinh,mn:unpackLv(r[6]).mn,dss:unpackLv(r[6]).dss,ds:+r[7]||0}}),ct,(j.dangky||[]).map(function(r){return{vk:V(r[0]),v:r[0],p:r[1],k:String(r[2]),kn:r[3],mp:String(r[4]),np:r[5],m:String(r[6]),st:r[7]}}));
+    build(db,{O:O,skip:0},j.cttl.map(function(r){return Object.assign(unpackLv(r[6]),{vk:V(r[0]),v:r[0],p:r[1],k:String(r[2]),kn:r[3],mp:String(r[4]),np:r[5],ds:+r[7]||0})}),ct,(j.dangky||[]).map(function(r){return{vk:V(r[0]),v:r[0],p:r[1],k:String(r[2]),kn:r[3],mp:String(r[4]),np:r[5],m:String(r[6]),st:r[7]}}));
     loadQuarter()
   }).catch(function(e){$("#warns").innerHTML='<div class="warn err">Không tải được dữ liệu: '+E(e.message)+'</div>'})}
 $("#fth").onchange=function(){if(/^\d{4}-\d{2}$/.test($("#fth").value))loadServer($("#fth").value)};
@@ -674,7 +741,7 @@ function calc(){
   var rows=[];
   var base=function(p,kh,x){return{p:p,kh:kh,kn:x.kn||(cust[kh]&&cust[kh].kn)||"",vung:x.vung||(cust[kh]&&cust[kh].vung)||"",mp:x.mp||(cust[kh]&&cust[kh].mp)||"",np:x.np||(cust[kh]&&cust[kh].np)||"",tinh:x.tinh||(cust[kh]&&cust[kh].tinh)||""}};
   /* Doanh số thực tế Shop sữa = Doanh số TUDD + Thức uống dinh dưỡng - Yogurt trong BC 5.8 (cộng theo mã KH) */
-  var dss58=null;if(typeof L58!=="undefined"&&L58&&L58.length){dss58={};L58.forEach(function(x){if(x.p==="sua")dss58[x.k]=(dss58[x.k]||0)+(x.dss||0)})}
+  var dss58=milkSales(PER);
   function finish(r){var n=npReg[r.mp]||{};if(dss58&&r.p==="shop")r.dss=dss58[r.kh]||0;if(!r.tinh)r.tinh=(cust[r.kh]&&cust[r.kh].tinh)||"";if(!r.vung)r.vung=(cust[r.kh]&&cust[r.kh].vung)||n.vung||"";r.vung=canonV[V(r.vung)]||r.vung;
     r.mien=r.mien||mienOf(r.vung)||(cust[r.kh]&&cust[r.kh].mien)||n.mien||"";r.mien=canon[N(r.mien)]||r.mien;
     if(!r.vung)r.vung="(chưa xác định)";r.mien=r.mien||"(chưa xác định)";rows.push(r)}
@@ -743,6 +810,15 @@ function fillF(){var R=MODEL.rows,m=$("#m3fm").value;fillS("#m3fm","Tất cả m
 function syncD(){["v","n"].forEach(function(k){var a=$("#m3f"+k),b=$("#m3d"+k);b.innerHTML=a.innerHTML;b.value=a.value})}
 function filt(noProg){var m=$("#m3fm").value,v=$("#m3fv").value,n=$("#m3fn").value,p=noProg?"":$("#m3fp").value;
   return MODEL.rows.filter(function(r){return(!m||r.mien===m)&&(!v||r.vung===v)&&(!n||r.mp===n)&&(!p||r.p===p)})}
+function milkSales(period){
+  if(!period||period!==curMonth())return null;
+  let sales=null;
+  for(const x of L58)if(x.p==="sua"){
+    if(!sales)sales=Object.create(null);
+    sales[x.k]=(sales[x.k]||0)+(x.dss||0);
+  }
+  return sales;
+}
 function summ(R){var A=R.filter(function(r){return!r.out}),o={};P.forEach(function(p){o[p]=A.filter(function(r){return r.p===p})});
   var c=function(a,f){return a.filter(f).length},sm=function(a){return a.reduce(function(t,r){return t+r.qua},0)},kq=function(r){return r.kq};
   var s=o.sua,f=o.fz,w=o.ww,h=o.shop;
@@ -756,7 +832,13 @@ function render(){if(!MODEL)return;var lk=window.M3LOCK||"";if(lk&&$("#m3fp").va
   var R=filt(),Z=summ(R),pf=$("#m3fp").value,sh=function(p){return!pf||pf===p};
   var kp=function(t,big,rows){return'<div class="k"><h3>'+t+'</h3><div class="big">'+big+'</div>'+rows.map(function(r){return'<div class="row"><span>'+r[0]+'</span><b>'+r[1]+'</b></div>'}).join("")+'</div>'};
   var no=function(p,t){return MODEL.has[p]===false?'<div class="row"><span>⚠ '+t+'</span><b></b></div>':""};
-  $("#m3kpi").innerHTML=(sh("sua")?kp("Khách hàng đạt Trưng bày Sữa",fmt(Z.sua.dat),[["Tổng "+RWU()+" "+RWN()+" cần thưởng",fmt(Z.sua.lo)+" lốc"]]):"")+
+  if(sh("shop")){
+    const sales=milkSales(MODEL.month||PER);
+    if(sales)for(const r of R)if(r.p==="shop")r.dss=sales[r.kh]||0;
+  }
+  $("#milkDash").innerHTML=pf==="shop"&&MODEL.has.shop!==false?milkDashboard(R):"";
+  $("#m3kpi").hidden=pf==="shop"&&MODEL.has.shop!==false;
+  $("#m3kpi").innerHTML=$("#m3kpi").hidden?"":(sh("sua")?kp("Khách hàng đạt Trưng bày Sữa",fmt(Z.sua.dat),[["Tổng "+RWU()+" "+RWN()+" cần thưởng",fmt(Z.sua.lo)+" lốc"]]):"")+
    (sh("fz")?kp("Khách hàng đạt Frozen thường",fmt(Z.fz.dat),[["Thùng Frozen 201ml",fmt(Z.fz.th)+" thùng"]]):"")+
    (sh("ww")?kp("Khách hàng đạt tủ đông Want Want",fmt(Z.ww.dat),[["Thùng Frozen 201ml",fmt(Z.ww.th)+" thùng"]]).replace('</div></div>','</div>'+no("ww","Chưa có danh sách")+'</div>'):"")+
    (sh("shop")?kp("Khách hàng đạt Shop Sữa",fmt(Z.shop.dat),[["Ngân sách thưởng",fmt(Z.shop.bud)+" đ"]]).replace('</div></div>','</div>'+no("shop","Chưa có BC 5.4")+'</div>'):"")+
@@ -774,8 +856,7 @@ function render(){if(!MODEL)return;var lk=window.M3LOCK||"";if(lk&&$("#m3fp").va
 /* ---------- Chi tiết tiền thưởng Shop Sữa (mẫu báo cáo thưởng, xuất Excel) ---------- */
 var BS_H=["SHOP SỈ/SHOP SỮA","MONTH","Vùng","Khu vực","Tên tỉnh","Mã NPP","Tên NPP","Mã khách hàng","Tên khách hàng","Sản lượng tối thiểu (thùng)","Kết quả chấm trưng bày","Sản lượng thực tế","Doanh số thực tế tháng/quý","Kết quả","Tiền thưởng"];
 function bsRows(){var thr=(MODEL.cfg&&MODEL.cfg.thr&&MODEL.cfg.thr.shop)||CC().thr.shop,mo=monthLbl(MODEL.month||PER);
-  var dm=null;if(typeof L58!=="undefined"&&L58&&L58.length){dm={};L58.forEach(function(x){if(x.p==="sua")dm[x.k]=(dm[x.k]||0)+(x.dss||0)})}
-  return filt(1).filter(function(r){return r.p==="shop"&&!r.out}).map(function(r){if(dm)r.dss=dm[r.kh]||0;
+  return filt(1).filter(function(r){return r.p==="shop"&&!r.out}).map(function(r){
     var o=nppOf(r.mp,r.np,r.tinh,r.mien,r.vung);
     return["SHOP SỮA",mo,String(o.mien).toUpperCase(),String(o.vung).toUpperCase(),tinhName(o.tinh),r.mp,o.np,r.kh,r.kn,thr,r.tdRaw||(r.td&&r.tdOk?"Dat":"-"),r.ds,Math.round(r.dss||0),r.kq?"ĐẠT":"-",r.kq?r.qua:0]})
   .sort(bonusCmp)}
@@ -960,7 +1041,7 @@ function showM3(on){document.body.classList.toggle("m3on",on);$("#m3").hidden=!o
 var SAVEDTRIED=0,SAVEDTRIED2=0,LOADPIN=null;
 /* đổi tài khoản (nhập PIN khác / đăng xuất): bỏ kết quả đã lưu của tài khoản trước và tải lại theo phạm vi của PIN mới */
 window.m3Auth=function(){var p=$("#pin").value;
-  if(LOADPIN!==null&&LOADPIN!==p){m3reset();RESTORED=0;MODEL=null;$("#m3out").hidden=true;$("#m3kpi").innerHTML="";$("#m3tabs4").innerHTML="";$("#m3prev").innerHTML="";$("#m3warns").innerHTML="";$("#m3who").textContent="";$("#m3smsg").textContent="";
+  if(LOADPIN!==null&&LOADPIN!==p){m3reset();RESTORED=0;MODEL=null;$("#m3out").hidden=true;$("#milkDash").innerHTML="";$("#m3kpi").innerHTML="";$("#m3tabs4").innerHTML="";$("#m3prev").innerHTML="";$("#m3warns").innerHTML="";$("#m3who").textContent="";$("#m3smsg").textContent="";
     SAVED=[];fillSaved("");SAVEDTRIED=0;SAVEDTRIED2=0;LOADPIN=null;if(p&&!$("#m3").hidden)showM3(true)}
   setTimeout(tryRestore,0)};
 $("#mnav").onclick=function(e){var b=e.target.closest("button");if(b)showM3(b.dataset.v==="m3")};
