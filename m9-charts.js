@@ -19,26 +19,27 @@
   /** Cột đôi theo tháng: rows = [{month, budget, actual, missing}] */
   function bars(rows) {
     if (!rows.length) return "";
-    var mx = nice(Math.max.apply(null, rows.map(function (r) { return Math.max(r.budget || 0, r.actual || 0); }).concat([0]))), n = rows.length;
-    const lengths=rows.flatMap(r=>[r.budget,r.actual]).map(v=>short(v).length);
-    const half=Math.max(53,Math.max(...lengths)*7+8);
-    const left=Math.max(52,...[0,1,2,3,4].map(i=>short(mx*i/4).length*7+10));
-    const width=Math.max(390,left+R+n*half*2),slot=(width-left-R)/n,bw=38;
-    const xs=rows.map((r,i)=>({x:left+slot*(i+.5),t:mlabel(r.month)}));
-    var h = frame(mx,4,short,xs,width,H,left);
-    rows.forEach(function (r, i) {
-      var cx = xs[i].x;
-      if (r.missing && r.budget==null) { h += '<text class="ax" x="' + cx + '" y="' + (T + PH - 6) + '" text-anchor="middle">chưa có</text>'; return; }
-      [[r.budget, "s2", cx - half/2 - bw/2, "Ngân sách"], [r.actual, "s1", cx + half/2 - bw/2, "Thực chi"]].forEach(function (b) {
-        const value=b[0],hh=value==null?0:Math.max(0,PH*value/mx),y=T+PH-hh,rr=Math.min(4,bw/2,hh);
-        h+='<text class="vl" x="'+(b[2]+bw/2)+'" y="'+(y-6)+'" text-anchor="middle">'+E(short(value))+'</text>';
-        if(value==null)return;
-        h += '<path class="bar ' + b[1] + '" d="M' + b[2] + " " + (T + PH) + "V" + (y + rr) + "Q" + b[2] + " " + y + " " + (b[2] + rr) + " " + y + "H" + (b[2] + bw - rr) + "Q" + (b[2] + bw) + " " + y + " " + (b[2] + bw) + " " + (y + rr) + "V" + (T + PH) + 'Z"><title>' + E(mlabel(r.month) + " · " + b[3] + ": " + vn(b[0], 0) + " đ") + "</title></path>";
+    const max = Math.max(1,...rows.flatMap(r=>[r.budget||0,r.actual||0]));
+    const length = Math.max(...rows.flatMap(r=>[short(r.budget).length,short(r.actual).length]));
+    const width = Math.max(432,rows.length*Math.max(144,16*length+28));
+    const step = width/rows.length, base=172, bw=40;
+    let svg='<svg class="ch" role="img" aria-label="Ngân sách duyệt và thực chi theo tháng" viewBox="0 0 '+width+' 200"><line class="gl" x1="0" x2="'+width+'" y1="172" y2="172"/>';
+    rows.forEach((r,i)=>{
+      const x=(i+.5)*step;
+      const pair=[r.budget,r.actual];
+      const heights=pair.map(v=>v>0?Math.max(1,134*v/max):0);
+      const close=Math.abs(heights[0]-heights[1])<18;
+      pair.forEach((v,k)=>{
+        const center=x+(k?21:-21), y=base-heights[k];
+        const title=mlabel(r.month)+(k?" · Thực chi · ":" · Ngân sách duyệt · ")+(v==null?"Chưa có":vn(v,0)+" đ");
+        svg+='<rect class="bar '+(k?'s1':'s2')+'" x="'+(center-bw/2)+'" y="'+y+'" width="'+bw+'" height="'+heights[k]+'" rx="3"><title>'+E(title)+'</title></rect>';
+        const shift=close?Math.max(0,length*4+3-21):0;
+        svg+='<text class="vl" style="font-size:13px;font-weight:700" x="'+(center+(k?shift:-shift))+'" y="'+(y-6)+'" text-anchor="middle">'+E(short(v))+'</text>';
       });
+      svg+='<text class="ax" style="font-size:12px" x="'+x+'" y="189" text-anchor="middle">'+E(mlabel(r.month))+'</text>';
     });
-    return '<div style="overflow-x:auto"><div style="min-width:'+Math.ceil(width*.72)+'px">'+h+'</svg></div></div>';
+    return '<div style="overflow-x:auto"><div style="min-width:'+Math.floor(width*.65)+'px">'+svg+'</svg></div></div>';
   }
-  /** Đường: series = [{name, cls, dash, pts:[{m, v}]}] ; fmt = định dạng nhãn; labelAll = ghi nhãn mọi điểm */
   function lines(series, months, fmt, labelAll, ticksFmt) {
     var vals = []; series.forEach(function (s) { s.pts.forEach(function (p) { if (p.v !== null && p.v !== undefined) vals.push(p.v); }); });
     if (!vals.length) return "";
