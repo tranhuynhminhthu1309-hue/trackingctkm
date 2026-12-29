@@ -200,12 +200,72 @@ var API_URL="https://script.google.com/macros/s/AKfycbzB_k5_t_jOwDFMw1jEt3AwxJlu
 var S500={"DONG BAC":1,"DUYEN HAI":1,"HA NOI 1":1,"HA NOI 2":1,"TAY BAC":1,"MIEN TRUNG 1":1}; // chỉ áp dụng cho tháng trước T11: vùng tính mức 500K, còn lại 1 triệu. Từ T11 mọi vùng tính mức 1 triệu
 var OLDR=function(){var m=curMonth();return !!m&&m<"2026-11"};
 var is500=function(v){return OLDR()&&!!S500[v]};
-var F={},ROWS=[],STAGE=null,MODE="v",CHIP="",STF="";
-function readFile(f){return f.arrayBuffer().then(function(b){var wb=XLSX.read(b,{type:"array"});return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:""})})}
+var selectionRevision=0,F={},ROWS=[],STAGE=null,MODE="v",CHIP="",STF="";
+// Một tệp được dùng chung giữa các module. Chỉ giải nén một bảng tính mỗi lần.
+const excelReads=new WeakMap();
+let excelQueue=Promise.resolve();
+function excelWorker(){
+  self.onmessage=async ({data:file})=>{
+    try{
+      importScripts("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
+      const wb=XLSX.read(await file.arrayBuffer(),{type:"array",sheets:0,dense:true,cellHTML:false,cellFormula:false,cellText:false});
+      const ws=wb.Sheets[wb.SheetNames[0]];
+      if(!ws||!ws["!ref"])throw Error("Trang tính đầu tiên trống.");
+      const range=XLSX.utils.decode_range(ws["!ref"]);
+      // Bỏ phần cuối chỉ định dạng, không bỏ các dòng trống giữa dữ liệu.
+      let last=-1,right=-1;
+      for(let i=0;i<ws.length;i++){
+        const row=ws[i];
+        if(!row)continue;
+        for(let j=row.length-1;j>=0;j--)if(row[j]&&row[j].v!=null){
+          last=i;right=Math.max(right,j);break;
+        }
+      }
+      if(last<0)throw Error("Không có dữ liệu.");
+      range.e.r=last;range.e.c=right;
+      const size=Math.max(1,Math.min(1500,Math.floor(40000/(right+1))));
+      for(let start=range.s.r;start<=last;start+=size){
+        const end=Math.min(last,start+size-1);
+        const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:"",range:{s:{r:start,c:range.s.c},e:{r:end,c:right}}});
+        self.postMessage({rows});
+      }
+      self.postMessage({done:true});
+    }catch(e){self.postMessage({error:e.message||String(e)})}
+  };
+}
+function readFile(file){
+  if(excelReads.has(file))return excelReads.get(file);
+  const task=excelQueue.then(()=>new Promise((resolve,reject)=>{
+    const url=URL.createObjectURL(new Blob(["("+excelWorker.toString()+")()"],{type:"text/javascript"}));
+    let worker;
+    try{worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
+    const result=[];
+    const finish=error=>{
+      clearTimeout(timer);worker.terminate();
+      if(error)reject(new Error(file.name+" · "+error));
+      else resolve(result);
+    };
+    const timer=setTimeout(()=>finish("Đọc quá 3 phút. Kiểm tra vùng dữ liệu Excel và thử lại."),180000);
+    worker.onerror=()=>finish("Không khởi động được bộ đọc Excel. Kiểm tra kết nối và tải lại trang.");
+    worker.onmessageerror=()=>finish("Không chuyển được dữ liệu Excel.");
+    worker.onmessage=({data})=>{
+      if(data.rows)result.push(...data.rows);
+      else finish(data.error);
+    };
+    worker.postMessage(file);
+  }));
+  excelReads.set(file,task);
+  excelQueue=task.then(()=>undefined,()=>{excelReads.delete(file)});
+  return task;
+}
 function findHdr(rows,need){for(var i=0;i<Math.min(rows.length,25);i++){var h=rows[i].map(N);if(need.every(function(k){return h.some(function(c){return c.indexOf(k)>=0})}))return i}return -1}
 function ci(h,k,exact){return h.findIndex(function(c){return exact?c===k:c.indexOf(k)>=0})}
 [["51","f51","s51"],["58","f58","s58"],["54","f54","s54"],["db","fdb","sdb"],["ct","fct","sct"]].forEach(function(a){
-  $("#"+a[1]).onchange=function(e){var f=e.target.files[0];if(!f)return;F[a[0]]=f;$("#"+a[2]).textContent=f.name;$("#"+a[2]).className="ok";$("#go").disabled=!goOk()}});
+  $("#"+a[1]).onchange=function(e){var f=e.target.files[0];if(!f)return;selectionRevision++;$("#save").disabled=true;$("#msg").textContent="";F[a[0]]=f;$("#"+a[2]).textContent=f.name;$("#"+a[2]).className="ok";$("#go").disabled=!goOk()}});
+// Chọn lại cùng tệp vẫn phát sự kiện change. Dữ liệu đã chọn được giữ ở F và RAW.
+for(const id of ["f51","f54","f58","fdb","fct","m3fso","m3f72","m3f54","m3fww"]){
+  $("#"+id).addEventListener("click",e=>{e.currentTarget.value=""});
+}
 function hasStored(){return ORD.length>0&&Object.keys(DBM).length>0}
 function goOk(){var n=F["51"]&&F["58"]&&F.db;return !!(n||(hasStored()&&(F["51"]||F["58"]||F.db||F["54"]||F.ct)))}
 
@@ -276,6 +336,7 @@ function parseCT(rows,errs){var i=findHdr(rows,["MA KHUYEN MAI","TEN CTKM"]);if(
   rows.slice(i+1).forEach(function(r){var k=String(r[a]).trim();if(k){m[k]=String(r[b]).replace(/_x[0-9A-Fa-f]{4}_/g,"").replace(/[\u0000-\u001f]/g," ").replace(/\s+/g," ").trim();CTG[k]=g>=0?String(r[g]).trim():""}});return m}
 
 $("#go").onclick=function(){
+  const revision=selectionRevision;
   var oC=CT,oG=CTG; /* danh mục CTKM đang lưu (gồm các tháng trước): giữ lại để gộp với file CTKM mới */
   $("#msg").textContent="Đang đọc file...";$("#go").disabled=true;$("#save").disabled=true;$("#warns").innerHTML="";
   var part=!(F.db&&F["51"]&&F["58"]),tm0=$("#thang").value,base0=curMonth();
@@ -285,11 +346,12 @@ $("#go").onclick=function(){
     if(!tm0&&/^\d{4}-\d{2}$/.test(base0))$("#thang").value=base0}
   var stO={};ORD.forEach(function(o){stO[o.id]=o});
   Promise.all([F.db?readFile(F.db):Promise.resolve(null),F["51"]?readFile(F["51"]):Promise.resolve(null),F["58"]?readFile(F["58"]):Promise.resolve(null),F.ct?readFile(F.ct):Promise.resolve(null),F["54"]?readFile(F["54"]):Promise.resolve(null)]).then(function(a){
+    if(revision!==selectionRevision)return;
     var w0="",errs=[],db=a[0]?parseDB(a[0],errs):DBM,p51=a[1]?parse51(a[1],errs):{O:stO,skip:0},p58=a[2]?parse58(a[2],errs):L58,ct=a[3]?mergeCT(parseCT(a[3],errs),oC,oG):CT,p54=a[4]?parse54(a[4],errs):L54;
     if(part)w0="Đã cập nhật: "+[a[1]&&"5.1",a[2]&&"5.8",a[4]&&"5.4",a[0]&&"định biên",a[3]&&"CTKM"].filter(Boolean).join(", ")+"; các file còn lại giữ nguyên dữ liệu đang có. ";
     if(errs.length){$("#warns").innerHTML=errs.map(function(e){return '<div class="warn err">'+e+' Dữ liệu chưa được cập nhật.</div>'}).join("");$("#msg").textContent="";$("#go").disabled=false;return}
     var tm=$("#thang").value;if(p51.thang){if(tm&&tm!==p51.thang)w0="Ô tháng đang chọn là "+tm+" nhưng file 5.1 là dữ liệu tháng "+p51.thang+", web đã đổi sang tháng "+p51.thang+". ";$("#thang").value=p51.thang}STAGE=1;build(db,p51,p58,ct,p54);loadQuarter();$("#save").disabled=false;$("#msg").textContent=w0+"Đã kiểm tra, đang xem trước. Bấm Lưu lên Google Sheet để lưu cho tháng "+($("#thang").value||"(chọn tháng)")+".";$("#go").disabled=false
-  }).catch(function(e){$("#warns").innerHTML='<div class="warn err">Không đọc được file: '+e.message+'</div>';$("#msg").textContent="";$("#go").disabled=false})};
+  }).catch(function(e){if(revision!==selectionRevision)return;$("#warns").innerHTML='<div class="warn err">Không đọc được file: '+E(e.message)+'</div>';$("#msg").textContent="";$("#go").disabled=false})};
 
 function build(db,p51,L,ct,L4){
   CT=ct;L58=L;DBM=db;Object.keys(db).forEach(function(v){var d=db[v];if(d.k78!=null&&d.k5==null&&d.k1==null){if(is500(v))d.k5=d.k78;else d.k1=d.k78}});if(!OLDR())Object.keys(db).forEach(function(v){var d=db[v];if(d.k5!=null){if(d.k1==null)d.k1=d.k5;d.k5=null}}); /* từ T11 chỉ còn mức 1 triệu: dữ liệu T11 đã lưu theo mức 500K được chuyển sang 1 triệu */SPLIT=!OLDR();Object.keys(db).forEach(function(v){var d=db[v];if(SPLIT){if(d.opao==null&&d.adca==null&&d.oa!=null){d.opao=d.oa;d.adca=d.oa}d.oa=null}else if(d.oa==null&&(d.opao!=null||d.adca!=null)){d.oa=d.opao!=null?d.opao:d.adca;d.opao=null;d.adca=null}}); /*dữ liệu cũ chỉ có 1 định biên Opao + ADCA: dùng chung cho cả hai*/L54=L4||[];Object.keys(DYN).forEach(function(k){delete NAMES[k]});DYN={};var nn={},A={},B={},C={},CN={},unk={},um={},hasCT=Object.keys(ct).length>0;
@@ -320,7 +382,8 @@ function build(db,p51,L,ct,L4){
     var dk=cl&&RG[v+"|"+p]?Object.keys(RG[v+"|"+p]).length:0;if(b==null&&!a&&!dk)return;ROWS.push({dk:dk,mien:db[v].mien,vung:db[v].vung,vk:v,prog:NAMES[p],loai:cl?"CTTL":LOAI(p),key:p,db:b||0,tt:a,ds:x?(cl?x.ds:x.d):0,ck:cl?(p==="si"?(x?x.c:0):undefined):(x?x.c:0)})})});
   NR=[];[[B,0],[CN,1]].forEach(function(z){Object.keys(z[0]).forEach(function(k){var s=k.split("|"),x=z[0][k],d=db[s[0]],cl=z[1];
     NR.push({mien:d?d.mien:"",vung:d?d.vung:s[0],vk:s[0],mp:s[1],npn:nn[s[1]]||"",key:s[2],prog:NAMES[s[2]],loai:cl?"CTTL":LOAI(s[2]),tt:cl?Object.keys(x.kh).length:x.n,ds:cl?x.ds:x.d,ck:cl?(s[2]==="si"?x.c:undefined):x.c})})});
-  Object.keys(RGN).forEach(function(k){var s=k.split("|"),d=db[s[0]],n=Object.keys(RGN[k]).length,ex=NR.filter(function(r){return r.vk===s[0]&&r.mp===s[1]&&r.key===s[2]})[0];
+  const byRegion=new Map(NR.map(r=>[r.vk+"|"+r.mp+"|"+r.key,r]));
+  Object.keys(RGN).forEach(function(k){var s=k.split("|"),d=db[s[0]],n=Object.keys(RGN[k]).length,ex=byRegion.get(k);
     if(ex)ex.dk=n;else NR.push({mien:d?d.mien:"",vung:d?d.vung:s[0],vk:s[0],mp:s[1],npn:nn[s[1]]||"",key:s[2],prog:NAMES[s[2]],loai:"CTTL",tt:0,ds:0,dk:n,ck:s[2]==="si"?0:undefined})});
   NR.sort(function(a,b){return(a.vung+a.mp+a.prog).localeCompare(b.vung+b.mp+b.prog)});
   var w=[];if(p51.skip)w.push("Đã bỏ qua "+p51.skip+" dòng của NPP test.");
@@ -337,7 +400,7 @@ function build(db,p51,L,ct,L4){
   if(!$("#fth").options.length)$("#fth").innerHTML="<option value=\""+E($("#thang").value||"")+"\">Tháng "+E($("#thang").value||"xem trước")+"</option>";
   fillV();fillN();$("#out").hidden=false;render()}
 function xl(aoa,name){var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),"Du lieu");XLSX.writeFile(wb,name+".xlsx")}
-function uniq(a){return a.filter(function(x,i){return a.indexOf(x)===i})}
+function uniq(a){return Array.from(new Set(a))}
 function fill(s,all,vals){s.innerHTML='<option value="">'+all+'</option>'+uniq(vals).map(function(x){return '<option>'+E(x)+'</option>'}).join("")}
 function fillV(){var m=$("#fm").value;fill($("#fv"),"Tất cả vùng",ROWS.filter(function(r){return !m||r.mien===m}).map(function(r){return r.vung}))}
 function fillN(){}
@@ -787,11 +850,7 @@ var wwL=function(c){var t=c.thr,m=(c.wwM||"").trim();return"≥ "+t.ww+" thùng"
 var SAVED=[],RAW={},MP={},MODEL=null,PER="",TAB="sua",KQ="",SORT=0;
 
 /* ---------- đọc file ---------- */
-function readRows(f){return f.arrayBuffer().then(function(b){
-  var wb=XLSX.read(b,{type:"array",sheets:0}),ws=wb.Sheets[wb.SheetNames[0]];
-  if(!ws)wb=XLSX.read(b,{type:"array"}),ws=wb.Sheets[wb.SheetNames[0]];
-  if(!ws)throw new Error("file không có sheet dữ liệu");
-  return XLSX.utils.sheet_to_json(ws,{header:1,defval:""})})}
+function readRows(f){return readFile(f)}
 function autoMap(key,H){var sp=SPEC[key],m={},sv=CFG.map[key]||{};
   sp.f.forEach(function(f){var i=-1,s=sv[f.k];
     if(s==="-"){m[f.k]=-1;return}
@@ -800,15 +859,16 @@ function autoMap(key,H){var sp=SPEC[key],m={},sv=CFG.map[key]||{};
     for(var b=0;i<0&&!f.x&&b<f.c.length;b++)i=H.findIndex(function(h){return h.indexOf(f.c[b])>=0});
     m[f.k]=i});
   return m}
-function loadFile(key,file){
+function loadFile(key,file,token){
   var st=$("#"+IDS[key][1]);st.className="";st.textContent="Đang đọc "+file.name+"...";
   return readRows(file).then(function(rows){
+    if(token!==pendingFiles.get(key))return;
     var hi=findHdr(rows,SPEC[key].need);
     if(hi<0)throw new Error("không tìm thấy dòng tiêu đề có các cột: "+SPEC[key].need.join(", ").toLowerCase());
     var H=rows[hi].map(N);RAW[key]={name:file.name,rows:rows,hi:hi,H:H,Ho:rows[hi].map(function(x){return tx(x)})};if(key==="f72"||key==="fso")PER=""; /* tải file mới: kỳ báo cáo tính lại theo BC 7.2 mới */MP[key]=autoMap(key,H);
     var miss=SPEC[key].req.filter(function(k){return MP[key][k]<0});
     st.className=miss.length?"":"ok";st.textContent=file.name+" · "+fx(rows.length-hi-1)+" dòng"+(miss.length?" · ⚠ chưa nhận diện cột: "+miss.join(", "):"")
-  }).catch(function(e){delete RAW[key];delete MP[key];st.className="";st.style.color="var(--r)";st.textContent="Lỗi đọc "+file.name+": "+e.message;
+  }).catch(function(e){if(token!==pendingFiles.get(key))return;failedFiles.add(key);delete RAW[key];delete MP[key];st.className="";st.style.color="var(--r)";st.textContent="Lỗi đọc "+file.name+": "+e.message;
     setTimeout(function(){st.style.color=""},0)})}
 /* lưu từng file đã đọc trong trình duyệt: lần sau chỉ cần tải lại đúng file muốn đổi, các file còn lại giữ nguyên */
 var IDB=function(f){return new Promise(function(ok){try{var q=indexedDB.open("m3_files",1);q.onupgradeneeded=function(){q.result.createObjectStore("f")};
@@ -819,17 +879,47 @@ var RESTORING=false;
 /* các màn khác (VPKM, Sampling…) lấy lại đúng file đã tải ở Quản lý dữ liệu, không phải tải lại */
 window.M3FILES={get:function(k){if(RAW[k]&&RAW[k].rows)return Promise.resolve({name:RAW[k].name,rows:RAW[k].rows,at:RAW[k].at||null});return IDB(function(o){return o.get(k)}).then(function(v){return v&&v.rows?{name:v.name,rows:v.rows,at:v.at||null}:null})}};
 function restoreFiles(){return Promise.all(Object.keys(IDS).map(function(k){return IDB(function(o){return o.get(k)}).then(function(v){return[k,v]})})).then(function(a){var n=0;
-  a.forEach(function(x){var k=x[0],v=x[1];if(!v||!v.rows||RAW[k])return;RAW[k]={name:v.name,rows:v.rows,hi:v.hi,H:v.H,Ho:v.Ho};MP[k]=autoMap(k,v.H);n++;
+  a.forEach(function(x){var k=x[0],v=x[1];if(!v||!v.rows||RAW[k]||pendingFiles.has(k)||failedFiles.has(k))return;RAW[k]={name:v.name,rows:v.rows,hi:v.hi,H:v.H,Ho:v.Ho};MP[k]=autoMap(k,v.H);n++;
     var miss=SPEC[k].req.filter(function(q){return MP[k][q]<0}),st=$("#"+IDS[k][1]);st.className=miss.length?"":"ok";
     st.textContent=v.name+" · "+fx(v.rows.length-v.hi-1)+" dòng · đã lưu"+(v.at?" ("+new Date(v.at).toLocaleDateString("vi-VN")+")":"")+(miss.length?" · ⚠ chưa nhận diện cột: "+miss.join(", "):"")});
   if(n){RESTORING=true;try{afterLoad()}finally{RESTORING=false}}})}
-Object.keys(IDS).forEach(function(k){$("#"+IDS[k][0]).onchange=function(e){var f=e.target.files[0];if(!f)return;
-  $("#m3msg").innerHTML='<span class="spin"></span>Đang đọc file...';
-  setTimeout(function(){loadFile(k,f).then(function(){$("#m3msg").textContent="";if(RAW[k])fileSave(k);afterLoad()})},30)}});
+const pendingFiles=new Map(),failedFiles=new Set();
+let fileRevision=0,autoTimer,saveChain=Promise.resolve();
+Object.keys(IDS).forEach(k=>{
+  const input=$("#"+IDS[k][0]);
+  input.onchange=async e=>{
+    const file=input.files[0];if(!file)return;
+    const token=++fileRevision;
+    pendingFiles.set(k,token);failedFiles.delete(k);clearTimeout(autoTimer);
+    $("#m3go").disabled=true;$("#m3sbtn").disabled=true;
+    $("#m3msg").textContent="Đang đọc file Excel…";
+    $("#m3smsg").textContent="";
+    await loadFile(k,file,token);
+    if(pendingFiles.get(k)!==token)return;
+    pendingFiles.delete(k);
+    if(RAW[k])fileSave(k);
+    if(pendingFiles.size)return;
+    $("#m3msg").textContent="Đang kiểm tra dữ liệu…";
+    autoTimer=setTimeout(()=>{
+      $("#m3msg").textContent="";$("#m3sbtn").disabled=false;
+      try{afterLoad()}catch(err){$("#m3msg").textContent="Không tính được CTTB · "+err.message}
+    },450);
+  };
+});
 $("#m3clr").onclick=function(){if(!confirm("Xóa tất cả file CTTB đã lưu trong trình duyệt? (Nếu chỉ muốn đổi 1 file, chỉ cần tải lại đúng file đó.)"))return;Object.keys(IDS).forEach(fileDel);m3reset()};
-function m3reset(){RAW={};MP={};PER="";if(MODEL&&!MODEL.saved)MODEL=null;Object.keys(IDS).forEach(function(k){$("#"+IDS[k][0]).value="";var s=$("#"+IDS[k][1]);s.className="";s.style.color="";s.textContent=({f72:"Bắt buộc",fso:"Bắt buộc",f54:"Cần cho Shop Sữa",fww:"Cần cho tủ đông Want Want"})[k]+" · chưa chọn file"});
+function m3reset(){fileRevision++;pendingFiles.clear();failedFiles.clear();clearTimeout(autoTimer);RAW={};MP={};PER="";if(MODEL&&!MODEL.saved)MODEL=null;Object.keys(IDS).forEach(function(k){$("#"+IDS[k][0]).value="";var s=$("#"+IDS[k][1]);s.className="";s.style.color="";s.textContent=({f72:"Bắt buộc",fso:"Bắt buộc",f54:"Cần cho Shop Sữa",fww:"Cần cho tủ đông Want Want"})[k]+" · chưa chọn file"});
   if(!MODEL){$("#m3out").hidden=true;$("#m3warns").innerHTML=""}afterLoad()};
-function afterLoad(){$("#m3go").disabled=!(RAW.f72&&RAW.fso);renderPrev();renderCfg();if(canCalc())calc()}
+function afterLoad(){
+  if(pendingFiles.size)return;
+  if(failedFiles.size){$("#m3msg").textContent="Cần chọn lại file bị lỗi trước khi tính.";$("#m3go").disabled=true;return}
+  $("#m3go").disabled=!(RAW.f72&&RAW.fso);renderPrev();
+  if(canCalc()){
+    const bad=Object.keys(RAW).some(k=>SPEC[k].req.some(f=>MP[k][f]<0));
+    if(!bad){calc();return}
+    $("#m3msg").textContent="Chưa đủ cột bắt buộc. Kiểm tra Cấu hình / Mapping.";
+  }
+  renderCfg();
+}
 var RESTORED=0; /* chỉ tài khoản admin (có quyền tải file) mới được khôi phục file đã lưu; tài khoản xem chỉ thấy số liệu theo phạm vi từ server */
 function tryRestore(){if(!RESTORED&&$("#upc")&&!$("#upc").hidden){RESTORED=1;restoreFiles().catch(function(){})}}
 
@@ -970,7 +1060,7 @@ function calc(){
   MODEL={rows:rows,W:W,ky:ky72,pl:pl,nhom:Object.keys(nhom).map(function(k){return nhom[k]}),dupFW:dupFW,has:{ww:!!WW,shop:!!L54},cfg:{thr:clone(CFG.thr),rw:clone(CFG.rw),wwM:wwOn?CFG.wwM:"",ovr:clone(ovr),rwp:clone(CFG.rwp||[])},saved:false};
   LOADPIN=$("#pin").value;$("#m3fk").hidden=false;
   $("#m3fk").innerHTML=pl.map(function(m){return'<option value="'+m+'"'+(m===PER?" selected":"")+'>Kỳ '+m+(m===ky72?" (BC 7.2)":"")+'</option>'}).join("")||'<option value="">Kỳ (không xác định)</option>';
-  fillF();renderCfg();$("#m3out").hidden=false;render();updSave();if(!RESTORING&&$("#upc")&&!$("#upc").hidden&&isMon(PER))doSave(true)}
+  fillF();renderCfg();$("#m3out").hidden=false;render();updSave();if(!RESTORING&&!pendingFiles.size&&!failedFiles.size&&$("#upc")&&!$("#upc").hidden&&isMon(PER))doSave(true)}
 
 /* ---------- bộ lọc & hiển thị ---------- */
 function fillS(sel,all,vals,keep){var cur=keep?$(sel).value:"";$(sel).innerHTML='<option value="">'+all+'</option>'+uniq(vals).sort().map(function(x){return'<option value="'+E(x)+'">'+E(x)+'</option>'}).join("");if(cur&&vals.indexOf(cur)>=0)$(sel).value=cur}
@@ -1233,21 +1323,32 @@ function fromRows(rows,t){var meta={},R=[],seen={};
     var o={p:r[0],mien:r[1],vung:r[2],mp:String(r[3]),np:String(r[4]),kh:String(r[5]),kn:String(r[6]),dk:String(r[7]),td:String(r[8]),ds:+r[9]||0,dsTxt:String(r[10]),dsCond:String(r[11]),tdOk:f[0]==="1",dsOk:f[1]==="1",ap:f[2]==="1",out:f[3]==="1",kq:String(r[13])==="1",ly:String(r[14]),muc:String(r[15]).replace(/\.0+$/,""),qua:+r[16]||0,qt:String(r[17]),qu:String(r[18]),loai:String(r[19]),trung:String(r[20]),uu:String(r[21])},e=String(r[22]||"").split(SEP);o.tinh=e[0]||"";o.money=e[1]==="VND"?+e[2]:null;o.dsv=+e[1]||0;o.tdRaw=e[2]||"";o.dss=+e[3]||0;R.push(o)});
   R=R.filter(Boolean);
   return{rows:R,W:meta.W||[],ky:meta.ky||t,pl:[t],nhom:[],dupFW:meta.dupFW||0,has:meta.has||{ww:true,shop:true},cfg:meta.cfg&&meta.cfg.thr&&meta.cfg.rw?meta.cfg:{thr:clone(CFG.thr),rw:clone(CFG.rw)},saved:true,month:t}}
-function loadSaved(t,quiet,listOnly){LOADPIN=$("#pin").value;$("#m3smsg").innerHTML='<span class="spin"></span>Đang tải...';
+function loadSaved(t,quiet,listOnly,revision){LOADPIN=$("#pin").value;$("#m3smsg").innerHTML='<span class="spin"></span>Đang tải...';
   return fetch(API_URL+"?mod=cttb&pin="+encodeURIComponent($("#pin").value)+"&thang="+encodeURIComponent(t||"latest")+"&t="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
+    if(revision!=null&&(revision!==fileRevision||LOADPIN!==$("#pin").value))return;
+    if(revision!=null&&j.ok&&(!j.rows?.length||j.thang!==t))throw Error("Chưa đọc lại được kết quả đúng kỳ.");
     if(!j.ok)throw new Error(j.error||"lỗi không xác định");if(!j.rows)throw new Error("Apps Script chưa được cập nhật bản có Module 3");
     SAVED=j.thangs||[];fillSaved(MODEL&&MODEL.saved?MODEL.month:"");$("#m3smsg").textContent="";if(j.auth&&window.whoText)$("#m3who").textContent="Tài khoản: "+whoText(j.auth);
     if(listOnly||!j.rows.length){if(!SAVED.length)$("#m3smsg").textContent="Chưa có kết quả nào được lưu.";updSave();return}
     MODEL=fromRows(j.rows,j.thang);PER=j.thang;fillSaved(j.thang);$("#m3fk").hidden=true;fillF();$("#m3out").hidden=false;render();updSave();
-    $("#m3smsg").textContent="Đang xem kết quả đã lưu của kỳ "+j.thang+"."}).catch(function(e){$("#m3smsg").textContent=quiet?"":"Không tải được: "+e.message;if(quiet){fillSaved("")}})}
+    $("#m3smsg").textContent="Đang xem kết quả đã lưu của kỳ "+j.thang+"."}).catch(function(e){if(revision!=null)throw e;$("#m3smsg").textContent=quiet?"":"Không tải được: "+e.message;if(quiet){fillSaved("")}})}
 $("#m3sv").onchange=function(){var t=this.value;if(!t)return;
   if(MODEL&&!MODEL.saved&&!confirm("Kết quả vừa tính chưa được lưu sẽ bị thay bằng kết quả đã lưu của kỳ "+t+". Tiếp tục?")){fillSaved("");return}
   loadSaved(t)};
-function doSave(auto){if(!MODEL||MODEL.saved)return;
+function doSave(auto){if(!MODEL||MODEL.saved||pendingFiles.size||failedFiles.size)return;
   if(!isMon(PER)){$("#m3smsg").textContent="Chưa xác định được kỳ báo cáo (cần cột Kỳ trong BC 7.2).";return}
   if(!auto&&SAVED.indexOf(PER)>=0&&!confirm("Kỳ "+PER+" đã có kết quả đã lưu. Lưu sẽ ghi đè riêng kỳ "+PER+" (các kỳ khác giữ nguyên). Tiếp tục?"))return;
   var recs=recsOf(MODEL),T=PER,b=$("#m3sbtn");b.disabled=true;$("#m3smsg").innerHTML='<span class="spin"></span>Đang lưu '+fmt(recs.length-1)+' dòng...';
-  postAll("cttb",recs,T).then(function(){return loadSaved(T)}).then(function(){$("#m3smsg").textContent=(auto?"Đã tự lưu":"Đã lưu")+" kết quả kỳ "+T+" lên Google Sheet. Mọi người mở link sẽ xem được."}).catch(function(e){var m=String(e.message);$("#m3smsg").textContent="Lưu thất bại: "+m+(/dataset/.test(m)?" (Apps Script cần được cập nhật bản mới có Module 3)":"")+". Bấm Lưu lại để thử lại."}).then(function(){b.disabled=false})}
+  const revision=fileRevision,source=MODEL;
+  const current=()=>revision===fileRevision&&$("#pin").value===owner;
+  const owner=$("#pin").value;
+  saveChain=saveChain.then(async()=>{
+    if(!current()||MODEL!==source)return;
+    await postAll("cttb",recs,T);
+    if(!current()||MODEL!==source)return;
+    await loadSaved(T,false,false,revision);
+    if(!current())return;
+    $("#m3smsg").textContent=(auto?"Đã tự lưu":"Đã lưu")+" kết quả kỳ "+T+" lên Google Sheet. Mọi người mở link sẽ xem được."}).catch(function(e){if(!current())return;var m=String(e.message);$("#m3smsg").textContent="Lưu thất bại: "+m+(/dataset/.test(m)?" (Apps Script cần được cập nhật bản mới có Module 3)":"")+". Bấm Lưu lại để thử lại."}).then(function(){if(current())b.disabled=false})}
 $("#m3sbtn").onclick=function(){doSave(false)};
 
 /* ---------- điều hướng giữa các màn hình ---------- */
