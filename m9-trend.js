@@ -29,7 +29,7 @@
 
   function card(title, body, legend) { return '<div class="cc"><h4>' + E(title) + "</h4>" + body + (legend || "") + "</div>"; }
   function lgd(a) { return '<div class="lgd">' + a.map(function (x) { return '<span><i class="bar ' + x[1] + '" style="background:var(--' + x[1] + ')"></i>' + E(x[0]) + "</span>"; }).join("") + "</div>"; }
-  /* biểu đồ gộp: cột Ngân sách duyệt / Thực chi (trục tiền) + đường Số suất được duyệt (trục riêng, nằm phía trên, có nhãn từng điểm) */
+  /* biểu đồ gộp: cột Ngân sách duyệt / Thực chi (trục tiền) + đường Số suất đã duyệt (trục riêng, nằm phía trên, có nhãn từng điểm) */
   function combo(rows, slots) {
     var W = 560, H = 290, L = 8, R = 8, top = 24, lineH = 62, gap = 22, base = 252, barTop = top + lineH + gap, bh = base - barTop, n = rows.length, cw = (W - L - R) / n, bw = Math.min(26, cw * 0.3);
     var vmax = Math.max.apply(null, rows.map(function (x) { return Math.max(x.budget || 0, x.actual || 0); }).concat([1])), sv = slots.map(function (x) { return x.v; }).filter(function (v) { return v !== null; }), smin = Math.min.apply(null, sv), smax = Math.max.apply(null, sv), span = smax - smin || 1;
@@ -43,13 +43,13 @@
       var v = slots[i] ? slots[i].v : null; if (v !== null) pts.push({ x: c, y: top + 12 + (smax - v) / span * (lineH - 24), v: v, m: x.month });
     });
     if (pts.length > 1) g += '<polyline fill="none" stroke="var(--s5)" stroke-width="2.4" stroke-linejoin="round" points="' + pts.map(function (p) { return p.x + "," + p.y; }).join(" ") + '"/>';
-    pts.forEach(function (p) { g += '<circle cx="' + p.x + '" cy="' + p.y + '" r="4" fill="var(--s5)" stroke="var(--card,#fff)" stroke-width="1.5"><title>' + E(p.m + " · Số suất được duyệt: " + nf(p.v)) + '</title></circle><text x="' + p.x + '" y="' + (p.y - 9) + '" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink)">' + nf(p.v) + "</text>"; });
+    pts.forEach(function (p) { g += '<circle cx="' + p.x + '" cy="' + p.y + '" r="4" fill="var(--s5)" stroke="var(--card,#fff)" stroke-width="1.5"><title>' + E(p.m + " · Số suất đã duyệt: " + nf(p.v)) + '</title></circle><text x="' + p.x + '" y="' + (p.y - 9) + '" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink)">' + nf(p.v) + "</text>"; });
     return '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="Thực chi và số suất được duyệt theo tháng" style="max-width:100%;height:auto">' + g + "</svg>";
   }
   function charts(r, sc) {
     var rows = r.rows, months = rows.map(function (x) { return x.month; }), c = "";
     var hasSlots = r.slotRows && r.slotRows.some(function (x) { return x.v !== null; });
-    if (hasSlots) c += card("Thực chi và số suất được duyệt theo tháng", combo(rows, r.slotRows), lgd([["Ngân sách duyệt", "s2"], ["Thực chi", "s1"]]).replace("</div>", '<span><i style="background:none;border-top:3px solid var(--s5);height:0;border-radius:0;width:14px"></i>Số suất được duyệt</span></div>'));
+    if (hasSlots) c += card("Thực chi và số suất được duyệt theo tháng", combo(rows, r.slotRows), lgd([["Ngân sách duyệt", "s2"], ["Thực chi", "s1"]]).replace("</div>", '<span><i style="background:none;border-top:3px solid var(--s5);height:0;border-radius:0;width:14px"></i>Số suất đã duyệt</span></div>'));
     else c += card("Thực chi theo tháng", Ch.bars(rows.map(function (x) { return { month: x.month, budget: x.budget, actual: x.actual, missing: x.actual === undefined }; })), lgd([["Ngân sách duyệt", "s2"], ["Thực chi", "s1"]]));
     c += card("Lũy kế thực chi so với ngân sách", Ch.lines([{ name: "Lũy kế ngân sách", cls: "s2", dash: true, pts: rows.map(function (x) { return { v: x.actual === undefined ? null : x.cumBudget || null }; }) }, { name: "Lũy kế thực chi", cls: "s1", pts: rows.map(function (x) { return { v: x.actual === undefined ? null : x.cumActual }; }) }], months, Ch.short, false), lgd([["Lũy kế ngân sách", "s2"], ["Lũy kế thực chi", "s1"]]));
     if (rows.some(function (x) { return x.rDs !== null && x.rDs !== undefined; })) c += card("Chi phí / " + (r.dsLabel || "Doanh số") + " theo tháng", Ch.lines([{ name: "Chi phí / " + (r.dsLabel || "Doanh số"), cls: "s3", pts: rows.map(function (x) { return { v: x.rDs === undefined ? null : x.rDs }; }) }, { name: "Lũy kế", cls: "s2", dash: true, pts: rows.map(function (x) { return { v: x.cumRDs === undefined ? null : x.cumRDs }; }) }], months, Ch.pct, true), lgd([["Tháng: thực chi tháng ÷ " + (r.dsLabel || "Doanh số") + " tháng đó", "s3"], ["Lũy kế: tổng thực chi ÷ tổng " + (r.dsLabel || "Doanh số") + " từ tháng đầu đến tháng đó", "s2"]]) + (r.dsLabel === "Sell in" ? '<div class="nt">Tháng chưa tải Sell in không có điểm xanh; điểm cam giữ nguyên lũy kế các tháng trước.</div>' : ""));

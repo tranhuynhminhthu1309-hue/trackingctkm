@@ -45,7 +45,8 @@
   function snapshotOld() {
     var T = null; try { if (typeof window.applySua === "function") window.applySua(); T = typeof window.suaTotals === "function" ? window.suaTotals() : null; } catch (e) { T = null; }
     var rows = (G("ROWS") || []).map(function (r) { return { loai: r.loai, key: r.key, vung: r.vung, tt: r.tt, ds: r.ds, ck: r.ck, vk: r.vk }; });
-    var sl = { si: 0, sua: 0, has: false }; try { var D = G("DBM") || {}; Object.keys(D).forEach(function (v) { sl.has = true; sl.si += Number(D[v].si) || 0; sl.sua += Number(D[v].sua) || 0; }); } catch (e) {} /* số suất được duyệt (định biên) của tháng đang nạp */
+    /* số suất ĐÃ DUYỆT (cột "Đã duyệt" của CTTL Shop sỉ / Shop sữa ở màn Số suất), không phải Định biên */
+    var sl = { si: 0, sua: 0, has: false }; rows.forEach(function (r) { if (r.loai === "CTTL" && (r.key === "si" || r.key === "sua")) { sl[r.key] += Number(r.tt) || 0; sl.has = true; } });
     return { rows: rows, names: G("NAMES") || {}, T: T ? { full: !!T.full } : { full: false }, slots: sl.has ? { si: sl.si, sua: sl.sua } : null };
   }
   function ensureOld(m) {
