@@ -28,9 +28,9 @@
   /* ---------- API ---------- */
   function chk(j) { if (j && j.authError && window.showLogin) window.showLogin(j.error); return j; }
   var GC = {}; // bộ nhớ đệm 45 giây cho các lần đọc giống hệt nhau (ns.init, init, km.init, cn.get); xóa khi ghi dữ liệu hoặc bấm Tải lại
-  function get(act, params) {
-    var key = act + "|" + (params || "") + "|" + pin(), c = GC[key]; if (c && Date.now() - c.at < 45000) return c.p;
-    var p = fetch(API_URL + "?mod=m4&act=" + encodeURIComponent(act) + "&pin=" + encodeURIComponent(pin()) + (params || "") + "&t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(chk).then(function (j) { if (!j || j.ok === false) delete GC[key]; return j; }, function (e) { delete GC[key]; throw e; });
+  function get(act, params, optional) {
+    var key = (optional?"optional:":"")+act + "|" + (params || "") + "|" + pin(), c = GC[key]; if (c && Date.now() - c.at < 45000) return c.p;
+    var p = fetch(API_URL + "?mod=m4&act=" + encodeURIComponent(act) + "&pin=" + encodeURIComponent(pin()) + (params || "") + "&t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(optional?function(j){return j}:chk).then(function (j) { if (!j || j.ok === false) delete GC[key]; return j; }, function (e) { delete GC[key]; throw e; });
     GC[key] = { at: Date.now(), p: p }; return p;
   }
   function post(act, b) { GC = {}; GCT = {}; return fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ pin: pin(), mod: "m4", act: act }, b)) }).then(function (r) { return r.json(); }).then(chk); }
@@ -319,6 +319,10 @@
     }catch(e){return fallback}
   }
   window.M6X = {
+    milkGroups: async function(m){
+      const j=await get("cn.get","&thang="+encodeURIComponent(m),true);
+      return j&&j.ok&&j.month===m?j.rows:[];
+    },
     ready: function () { return S.ns && S.loadedPin === pin() ? Promise.resolve(true) : loadAll(false).then(function () { return !!S.ns; }, function () { return false; }); },
     months: function () { return (S.months || []).slice().sort(); },
     month: function (m) { return computeMonth(m).then(async function (c) { var sv = sellinOf(c); return { month: m, groups: C.withBudget(c.res, budgetsOf(m)), suaCk: c.suaCk, hasOld: c.hasOld, slots: await monthSlots(m,c.slots || null), sellin: sv.total, sellinPlan: sv.cfg ? Number(sv.cfg.plan) || 0 : 0 }; }); },

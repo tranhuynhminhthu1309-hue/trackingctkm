@@ -9,7 +9,7 @@
     ontop: { t: "CTKM On top", groups: ["ck"], mix: true, note: "Doanh số = doanh số của khách thuộc từng chương trình On top (màn Số suất); chi phí = tiền chiết khấu On top; nhóm hàng = từng chương trình On top." },
     si: { t: "Shop sỉ", groups: ["si"], mix: true, note: "Thực chi = CK Shop sỉ phần ngành nước; Chi phí/Doanh số = thực chi ÷ doanh số ngành nước (Frozen, Thạch, TUDD, TUDD-Yogurt). Tỷ trọng nhóm hàng theo doanh số BC 5.8 của khách Shop sỉ (cần đã Lưu); chi phí phân bổ theo doanh số từng nhóm nước." },
     sua: { t: "Shop sữa (CTTL, CTTB)", groups: ["sua"], mix: true, note: "Thực chi gồm CTTB Shop sữa + Hàng mẫu Sampling + PG sampling, cộng CK tích lũy quý vào tháng cuối quý (khi đủ 3 tháng). Chi phí/Doanh số = (thưởng CTTB Shop sữa + CK quý) ÷ doanh số khách CTTB Shop sữa (+ doanh số tích lũy quý). Tỷ trọng nhóm hàng theo doanh số BC 5.8 của khách Shop sữa." },
-    tb: { t: "CTTB", groups: ["tb"], mix: true, note: "Doanh số = doanh số thực tế của KH tham gia CTTB Sữa / Frozen / Tủ đông Want Want; chi phí = quà trưng bày quy ra tiền theo giá NPP; nhóm hàng = từng chương trình trưng bày; KH đạt / KH tham gia theo kết quả CTTB." },
+    tb: { t: "CTTB", groups: ["tb"], mix: true, note: "CTTB tính chi phí quà theo giá NPP. Tỷ lệ chỉ tính khi có doanh số VNĐ từ BC 7.2. Sản lượng từng chương trình tính bằng thùng." },
     sampling: { t: "Sampling", groups: ["sampling"], mix: true, note: "Doanh số = doanh số BC 2.2 của buổi đạt; Tỷ lệ 3 = buổi đạt / tổng buổi Check-in; tỷ trọng nhóm hàng theo thùng bán của buổi đạt, chi phí theo sản phẩm hàng mẫu." }
   };
   function pad(n) { return (n < 10 ? "0" : "") + n; }
@@ -19,6 +19,7 @@
   function build(scope, out) {
     var sc = SCOPES[scope], rows = [], missing = [], cumA = 0, cumB = 0, cumDs = 0, cumC = 0, useA = 0, useB = 0, dsSum = 0, dsCost = 0, khD = 0, khT = 0, nM = 0, bg = {}, mixD = {}, mixC = {}, vmap = {}, unit = "đ", unitSet = false, siN = 0, siMissing = [], siOnly = scope === "dash" && out.some(function (o) { return num(o.sellin) > 0; });
     sc.groups.forEach(function (k) { bg[k] = { k: k, n: k, budget: 0, actual: 0, hasB: false }; });
+    const incomplete=[],volume=[];
     out.forEach(function (o) {
       var mo = o.month, by = {}; (o.groups || []).forEach(function (g) { by[g.k] = g; });
       var act = null, bud = null, ds = null, dc = 0, extraNote = "";
@@ -28,6 +29,7 @@
         act = (act || 0) + num(g.actual); bg[k].actual += num(g.actual);
         if (g.budget !== null && g.budget !== undefined) { bud = (bud || 0) + num(g.budget); bg[k].budget += num(g.budget); bg[k].hasB = true; }
         var dv = (g.drivers || []).filter(function (d) { return /^Vùng/.test(d.title); })[0]; if (dv) dv.rows.forEach(function (x) { vmap[x.key] = (vmap[x.key] || 0) + num(x.cur); });
+        if(scope==="tb")volume.push({month:mo,qty:g.ex?.cartons||0,cost:num(g.actual)});
         var ex = g.ex; if (!ex) return;
         if (ex.ds !== null && ex.ds !== undefined) { ds = (ds || 0) + num(ex.ds); dc += ex.dsCost !== null && ex.dsCost !== undefined ? num(ex.dsCost) : num(g.actual); }
         if (ex.kh) { khD += num(ex.kh.dat); khT += num(ex.kh.tong); }
@@ -37,9 +39,13 @@
       });
       /* Tổng quan: nếu có ít nhất 1 tháng đã tải Sell in → chỉ dùng Sell in làm mẫu số (chi phí = tổng thực chi 9 nhóm). Tháng chưa có Sell in KHÔNG quay về doanh số sell-out (tránh lẫn 2 cơ sở) mà bỏ khỏi tỷ lệ. */
       if (siOnly && act !== null) { if (num(o.sellin) > 0) { ds = num(o.sellin); dc = act; siN++; } else { ds = null; dc = 0; siMissing.push(mo); } }
-      if (act === null) { missing.push(mo); rows.push({ month: mo, note: "Chưa có số liệu" }); return; }
+      if (act === null) {
+        if(scope==="tb")incomplete.push(mo);
+        const planned=sc.groups.map(k=>by[k]?.budget).filter(v=>v!=null);
+        missing.push(mo); rows.push({ month: mo, budget:planned.length?planned.reduce((a,b)=>a+num(b),0):null, note: "Chưa có số liệu" }); return; }
+      if(scope==="tb"&&!(ds>0)){incomplete.push(mo);extraNote="Thiếu doanh số VNĐ"}
       nM++; cumA += act; if (bud !== null) { cumB += bud; useA += act; useB += bud; } if (ds !== null) { cumDs += ds; cumC += dc; dsSum += ds; dsCost += dc; }
-      rows.push({ month: mo, note: extraNote, budget: bud, actual: act, use: bud > 0 ? act / bud : null, cumBudget: cumB, cumActual: cumA, cumUse: cumB > 0 ? cumA / cumB : null, ds: ds, rDs: ds !== null ? div(dc, ds) : null, cumRDs: cumDs > 0 ? cumC / cumDs : null });
+      rows.push({ month: mo, note: extraNote, budget: bud, actual: act, use: bud > 0 ? act / bud : null, cumBudget: cumB, cumActual: cumA, cumUse: cumB > 0 ? cumA / cumB : null, ds: ds, rDs: ds !== null ? div(dc, ds) : null, cumRDs: !incomplete.length && cumDs > 0 ? cumC / cumDs : null });
     });
     var tot = 0; Object.keys(bg).forEach(function (k) { tot += bg[k].actual; });
     var byGroup = sc.groups.map(function (k) { var g = bg[k]; return { k: k, n: g.n, budget: g.hasB ? g.budget : null, actual: g.actual, use: g.hasB && g.budget > 0 ? g.actual / g.budget : null, share: tot > 0 ? g.actual / tot : null }; });
@@ -47,7 +53,7 @@
     var td = 0, tc = 0; Object.keys(mixD).forEach(function (k) { td += mixD[k]; }); Object.keys(mixC).forEach(function (k) { tc += mixC[k]; });
     var mix = Object.keys(keys).map(function (k) { var d = mixD[k] || 0, c = mixC[k] || 0; return { key: k, ds: d, dsShare: td > 0 ? d / td : null, cost: c, costShare: tc > 0 ? c / tc : null, ratio: unit === "đ" && d > 0 && c > 0 ? c / d : null }; }).sort(function (a, b) { return (b.ds || b.cost) - (a.ds || a.cost); });
     var slotKey = scope === "si" ? "si" : scope === "sua" ? "sua" : null, slotRows = slotKey ? out.map(function (o) { return { month: o.month, v: o.slots && o.slots[slotKey] != null ? Number(o.slots[slotKey]) : null }; }) : null;
-    return { slotRows: slotRows, rows: rows, missing: missing, nMonths: nM, cumActual: nM ? cumA : null, cumBudget: cumB > 0 ? cumB : null, rUse: useB > 0 ? useA / useB : null, rDs: dsSum > 0 ? dsCost / dsSum : null, dsSum: dsSum, siMonths: siN, siMissing: siMissing, dsLabel: siOnly ? "Sell in" : "Doanh số", rKh: khT > 0 ? khD / khT : null, khDat: khD, khTong: khT, byGroup: byGroup, mix: mix, mixUnit: unit, mixDsList: Object.keys(mixD).map(function (k) { return { key: k, v: mixD[k] }; }).sort(function (a, b) { return b.v - a.v; }), mixCostList: Object.keys(mixC).map(function (k) { return { key: k, v: mixC[k] }; }).sort(function (a, b) { return b.v - a.v; }), byVung: Object.keys(vmap).map(function (k) { return { key: k, v: vmap[k] }; }).sort(function (a, b) { return b.v - a.v; }) };
+    return { incomplete,volume,slotRows: slotRows, rows: rows, missing: missing, nMonths: nM, cumActual: nM ? cumA : null, cumBudget: cumB > 0 ? cumB : null, rUse: useB > 0 ? useA / useB : null, rDs: !incomplete.length && dsSum > 0 ? dsCost / dsSum : null, dsSum: dsSum, siMonths: siN, siMissing: siMissing, dsLabel: siOnly ? "Sell in" : "Doanh số", rKh: khT > 0 ? khD / khT : null, khDat: khD, khTong: khT, byGroup: byGroup, mix: mix, mixUnit: unit, mixDsList: Object.keys(mixD).map(function (k) { return { key: k, v: mixD[k] }; }).sort(function (a, b) { return b.v - a.v; }), mixCostList: Object.keys(mixC).map(function (k) { return { key: k, v: mixC[k] }; }).sort(function (a, b) { return b.v - a.v; }), byVung: Object.keys(vmap).map(function (k) { return { key: k, v: vmap[k] }; }).sort(function (a, b) { return b.v - a.v; }) };
   }
   var API = { SCOPES: SCOPES, range: range, build: build };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.M9CALC = API;

@@ -54,6 +54,11 @@
     if (hasSlots) c += card("Thực chi và số suất được duyệt theo tháng", combo(rows, r.slotRows), lgd([["Ngân sách duyệt", "s2"], ["Thực chi", "s1"]]).replace("</div>", '<span><i style="background:none;border-top:3px solid var(--s5);height:0;border-radius:0;width:14px"></i>Số suất đã duyệt</span></div>'));
     else c += card("Thực chi theo tháng", Ch.bars(rows.map(function (x) { return { month: x.month, budget: x.budget, actual: x.actual, missing: x.actual === undefined }; })), lgd([["Ngân sách duyệt", "s2"], ["Thực chi", "s1"]]));
     c += card("Lũy kế thực chi so với ngân sách", Ch.lines([{ name: "Lũy kế ngân sách", cls: "s2", dash: true, pts: rows.map(function (x) { return { v: x.actual === undefined ? null : x.cumBudget || null }; }) }, { name: "Lũy kế thực chi", cls: "s1", pts: rows.map(function (x) { return { v: x.actual === undefined ? null : x.cumActual }; }) }], months, Ch.short, false), lgd([["Lũy kế ngân sách", "s2"], ["Lũy kế thực chi", "s1"]]));
+    if(S.scope==="tb"&&r.incomplete.length){
+      const unit=v=>v==null?"—":nf(v)+" đ";
+      const pts=rows.map(x=>{const a=r.volume.find(v=>v.month===x.month);return {v:a&&a.qty>0?a.cost/a.qty:null}});
+      c+=card("Chi phí mỗi thùng theo tháng",Ch.lines([{name:"Chi phí / thùng",cls:"s1",pts}],months,unit,true),'<div class="nt">Thiếu doanh số VNĐ '+r.incomplete.map(Ch.mlabel).join(", ")+'. Để tính tỷ lệ, cần BC 7.2 có doanh số bằng đồng và lưu lại kết quả.</div>');
+    }
     if (!rows.some(x=>x.rDs!=null) && S.scope==="sua") c+=card("Chi phí / Doanh số theo tháng","Chưa có doanh số bằng đồng. Kiểm tra BC 5.8.","");
     if (rows.some(function (x) { return x.rDs !== null && x.rDs !== undefined; })) c += card("Chi phí / " + (r.dsLabel || "Doanh số") + " theo tháng", Ch.lines([{ name: "Chi phí / " + (r.dsLabel || "Doanh số"), cls: "s3", pts: rows.map(function (x) { return { v: x.rDs === undefined ? null : x.rDs }; }) }, { name: "Lũy kế", cls: "s2", dash: true, pts: rows.map(function (x) { return { v: x.cumRDs === undefined ? null : x.cumRDs }; }) }], months, Ch.pct, true), lgd([["Tháng: chi phí ÷ " + (r.dsLabel || "Doanh số") + " tháng đó", "s3"], ["Lũy kế: tổng chi phí ÷ tổng " + (r.dsLabel || "Doanh số") + " từ tháng đầu đến tháng đó", "s2"]]) + (r.dsLabel === "Sell in" ? '<div class="nt">Tháng chưa tải Sell in không có điểm xanh; điểm cam giữ nguyên lũy kế các tháng trước.</div>' : ""));
     if (sc.mix === false) c += card("Tỷ trọng thực chi theo nhóm ngân sách (lũy kế)", Ch.donut(r.byGroup.map(function (g) { return { key: g.n.replace(/^Chương trình /, ""), v: g.actual }; }).filter(function (x) { return x.v > 0; }).sort(function (a, b) { return b.v - a.v; }), "đ", "thực chi") || '<div class="empty">Chưa có số liệu.</div>');
@@ -82,8 +87,12 @@
       h += '<div class="kp"><div class="k"><span>Thực chi lũy kế</span><b>' + nf(r.cumActual) + ' đ</b><small>' + r.nMonths + " tháng có số liệu</small></div>" +
         '<div class="k"><span>Ngân sách duyệt lũy kế</span><b>' + nf(r.cumBudget) + ' đ</b><small>các tháng đã có ngân sách</small></div>' +
         '<div class="k"><span>Thực chi / Ngân sách</span><b>' + pc(r.rUse) + '</b><small>tháng có đủ cả hai số</small></div>' +
-        '<div class="k"><span>Chi phí / ' + (r.dsLabel || "Doanh số") + '</span><b>' + pc(r.rDs) + '</b><small>' + (r.rDs === null ? "chưa có doanh số cơ sở" : (r.siMonths ? "Sell in " : "DS ") + Ch.short(r.dsSum) + " đ") + "</small></div>" +
+        '<div class="k"><span>Chi phí / ' + (r.dsLabel || "Doanh số") + '</span><b>' + pc(r.rDs) + '</b><small>' + (r.rDs === null ? "chưa có doanh số cơ sở" : (r.incomplete.length ? "DS đã có " : r.siMonths ? "Sell in " : "DS ") + Ch.short(r.dsSum) + " đ") + "</small></div>" +
         '<div class="k"><span>KH (buổi) đạt / tham gia</span><b>' + pc(r.rKh) + '</b><small>' + (r.rKh === null ? "chưa có số KH tham gia" : nf(r.khDat) + " / " + nf(r.khTong)) + "</small></div></div>";
+      if(S.scope==="tb"&&r.incomplete.length){
+        const qty=r.volume.reduce((a,x)=>a+x.qty,0);
+        h+='<p class="nt">Sản lượng '+nf(qty)+' thùng · Chưa đủ doanh số VNĐ để tính tỷ lệ toàn kỳ.</p>';
+      }
       h += charts(r, sc) + '<details class="tb" id="m9tb"' + (S.tbl ? " open" : "") + "><summary>Bảng số liệu chi tiết</summary>" + tables(r) + "</details><p class=\"nt\">" + sc.note + "</p>" + (r.siMissing && r.siMissing.length ? '<div class="nt">Chưa tải Sell in: ' + E(r.siMissing.join(", ")) + " — các tháng này chưa tính Chi phí / Sell in (không đưa vào lũy kế tỷ lệ).</div>" : "") + (r.missing.length ? '<div class="nt">Tháng chưa có số liệu (không cộng vào lũy kế): ' + E(r.missing.join(", ")) + ".</div>" : "");
     } else if (!S.busy) h += '<p class="empty">Đang chuẩn bị số liệu...</p>';
     sec.innerHTML = h + "</details>"; sec.hidden = false;

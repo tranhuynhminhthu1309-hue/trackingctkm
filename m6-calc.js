@@ -159,12 +159,13 @@
     var shopRows = (inp.cttb && inp.cttb.rows || []).filter(function (r) { return r[0] === "shop" && String(r[12] || "").charAt(3) !== "1"; }), shopDs = 0, shopDat = 0, cnSua = ((inp.cn && inp.cn.rows) || []).filter(function (x) { return x.ct === "sua"; }), cnMd = {};
     // Cột 9 là số thùng. Lấy doanh số đồng từ BC 5.8 hoặc bản lưu CTTB.
     var milkByCode = Object.create(null);
+    const code=v=>String(v??"").replace(/\s+/g,"").toUpperCase().replace(/^(\d+)\.0+$/,"$1");
     cnSua.forEach(function(x){
-      if(x.g && x.g.length >= 8) milkByCode[x.kh]=(milkByCode[x.kh]||0)+(+x.g[6]||0)+(+x.g[7]||0);
+      if(x.g && x.g.length >= 8) milkByCode[code(x.kh)]=(milkByCode[code(x.kh)]||0)+(+x.g[6]||0)+(+x.g[7]||0);
     });
     shopRows.forEach(function (r) {
-      var current=milkByCode[r[5]];
-      shopDs += current == null ? (Number(String(r[22]||"").split("\u241F")[3])||0) : current;
+      var current=milkByCode[code(r[5])];
+      shopDs += !current ? (Number(String(r[22]||"").split("\u241F")[3])||0) : current;
        if (String(r[13]) === "1") shopDat++; });
     cnSua.forEach(function (x) { for (var i = 0; i < 10; i++) if (CN_WATER.indexOf(i) >= 0) cnMd[CN_GROUPS[i]] = (cnMd[CN_GROUPS[i]] || 0) + (Number(x.g && x.g[i]) || 0); });
     out.sua.ex = { ds: shopDs > 0 ? rnd(shopDs) : null, dsCost: shop.amount, mixDs: mixList(cnMd), mixCost: [], unit: "đ", kh: shopRows.length ? { dat: shopDat, tong: shopRows.length } : null, ckq: ckq && ckq.full ? { actual: ckq.actual, ds: ckq.ds, kh: ckq.kh } : null };
@@ -178,9 +179,13 @@
       : !(m7.sb && m7.sb.has) ? { state: "missing", actual: null, notes: ["Chưa tải Check-in và BC 2.2 cho chương trình Sampling tháng " + inp.month + " (menu Sampling)."].concat(warnNotes(m7.sb && m7.sb.warnings)), detail: null }
       : { state: (m7.sb.warnings || []).some(function (w) { return /giá|Chưa chọn/i.test(w.msg); }) ? "partial" : "ok", actual: rnd(m7.sb.total), notes: ["Ngân sách Sampling = giá trị hàng mẫu của " + m7.sb.dat + " / " + m7.sb.buoi + " buổi đạt (có check-in đủ giờ và có doanh số BC 2.2)."].concat(warnNotes(m7.sb.warnings)), drivers: [drv("Vùng", m7.sb.byVung), drv("Sản phẩm", m7.sb.byLine)], detail: { head: ["Vùng", "Hàng mẫu (đ)"], rows: m7.sb.byVung.map(function (x) { return [x.key, rnd(x.cur)]; }) } };
     out.tb = tbGroup(inp.cttb && inp.cttb.rows, inp.cttb && inp.cttb.has, inp.prices, inp.cfg, inp.month, inp.priceAt);
-    var tbRows = (inp.cttb && inp.cttb.rows || []).filter(function (r) { return r[0] !== "META" && (r[0] === "sua" || r[0] === "fz" || r[0] === "ww") && String(r[12] || "").charAt(3) !== "1"; }), tbDs = 0, tbDat = 0, tbMd = {};
-    tbRows.forEach(function (r) { var d = Number(r[9]) || 0; tbDs += d; tbMd[TB_NAMES[r[0]] || r[0]] = (tbMd[TB_NAMES[r[0]] || r[0]] || 0) + d; if (String(r[13]) === "1") tbDat++; });
-    out.tb.ex = tbRows.length ? { ds: tbDs > 0 ? rnd(tbDs) : null, mixDs: mixList(tbMd), mixCost: mixList((out.tb.drivers && out.tb.drivers[0] ? out.tb.drivers[0].rows : []).reduce(function (o, r) { o[r.key] = r.cur; return o; }, {})), unit: "đ", kh: { dat: tbDat, tong: tbRows.length } } : null;
+    var tbRows = (inp.cttb && inp.cttb.rows || []).filter(function (r) { return r[0] !== "META" && (r[0] === "sua" || r[0] === "fz" || r[0] === "ww") && String(r[12] || "").charAt(3) !== "1"; }), tbDs = 0, tbMoney=0, complete=true, tbDat = 0, tbMd = {};
+    tbRows.forEach(function (r) {
+      const fields=String(r[22]||"").split("\u241F");
+      if(fields[1]==="VND"&&fields[2]&&Number.isFinite(+fields[2]))tbMoney+=Number(fields[2]);
+      else if(+r[9]>0)complete=false;
+      var d = Number(r[9]) || 0; tbDs += d; tbMd[TB_NAMES[r[0]] || r[0]] = (tbMd[TB_NAMES[r[0]] || r[0]] || 0) + d; if (String(r[13]) === "1") tbDat++; });
+    out.tb.ex = tbRows.length ? { ds: complete && tbMoney>0 ? rnd(tbMoney) : null, cartons:tbDs, mixDs: mixList(tbMd), mixCost: mixList((out.tb.drivers && out.tb.drivers[0] ? out.tb.drivers[0].rows : []).reduce(function (o, r) { o[r.key] = r.cur; return o; }, {})), unit: "thùng", kh: { dat: tbDat, tong: tbRows.length } } : null;
     if (out.sampling && out.sampling.actual !== null && m7 && m7.sb) out.sampling.ex = m7.sb.ex || null;
     return out;
   }

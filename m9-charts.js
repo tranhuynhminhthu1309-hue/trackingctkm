@@ -19,18 +19,24 @@
   /** Cột đôi theo tháng: rows = [{month, budget, actual, missing}] */
   function bars(rows) {
     if (!rows.length) return "";
-    var mx = nice(Math.max.apply(null, rows.map(function (r) { return Math.max(r.budget || 0, r.actual || 0); }).concat([0]))), n = rows.length, slot = PW / n, bw = Math.min(26, slot / 2.6), xs = rows.map(function (r, i) { return { x: L + slot * (i + .5), t: mlabel(r.month) }; });
-    var h = frame(mx, 4, short, xs);
+    var mx = nice(Math.max.apply(null, rows.map(function (r) { return Math.max(r.budget || 0, r.actual || 0); }).concat([0]))), n = rows.length;
+    const lengths=rows.flatMap(r=>[r.budget,r.actual]).map(v=>short(v).length);
+    const half=Math.max(53,Math.max(...lengths)*7+8);
+    const left=Math.max(52,...[0,1,2,3,4].map(i=>short(mx*i/4).length*7+10));
+    const width=Math.max(390,left+R+n*half*2),slot=(width-left-R)/n,bw=38;
+    const xs=rows.map((r,i)=>({x:left+slot*(i+.5),t:mlabel(r.month)}));
+    var h = frame(mx,4,short,xs,width,H,left);
     rows.forEach(function (r, i) {
       var cx = xs[i].x;
-      if (r.missing) { h += '<text class="ax" x="' + cx + '" y="' + (T + PH - 6) + '" text-anchor="middle">chưa có</text>'; return; }
-      [[r.budget, "s2", cx - bw - 1, "Ngân sách"], [r.actual, "s1", cx + 1, "Thực chi"]].forEach(function (b) {
-        if (b[0] === null || b[0] === undefined) return; var hh = Math.max(1, PH * b[0] / mx), y = T + PH - hh, rr = Math.min(4, bw / 2, hh);
+      if (r.missing && r.budget==null) { h += '<text class="ax" x="' + cx + '" y="' + (T + PH - 6) + '" text-anchor="middle">chưa có</text>'; return; }
+      [[r.budget, "s2", cx - half/2 - bw/2, "Ngân sách"], [r.actual, "s1", cx + half/2 - bw/2, "Thực chi"]].forEach(function (b) {
+        const value=b[0],hh=value==null?0:Math.max(0,PH*value/mx),y=T+PH-hh,rr=Math.min(4,bw/2,hh);
+        h+='<text class="vl" x="'+(b[2]+bw/2)+'" y="'+(y-6)+'" text-anchor="middle">'+E(short(value))+'</text>';
+        if(value==null)return;
         h += '<path class="bar ' + b[1] + '" d="M' + b[2] + " " + (T + PH) + "V" + (y + rr) + "Q" + b[2] + " " + y + " " + (b[2] + rr) + " " + y + "H" + (b[2] + bw - rr) + "Q" + (b[2] + bw) + " " + y + " " + (b[2] + bw) + " " + (y + rr) + "V" + (T + PH) + 'Z"><title>' + E(mlabel(r.month) + " · " + b[3] + ": " + vn(b[0], 0) + " đ") + "</title></path>";
       });
-      if (r.actual !== null && r.actual !== undefined) h += '<text class="vl" x="' + (cx + 1 + bw / 2) + '" y="' + (T + PH - PH * r.actual / mx - 5) + '" text-anchor="middle">' + E(short(r.actual)) + "</text>";
     });
-    return h + "</svg>";
+    return '<div style="overflow-x:auto"><div style="min-width:'+Math.ceil(width*.72)+'px">'+h+'</svg></div></div>';
   }
   /** Đường: series = [{name, cls, dash, pts:[{m, v}]}] ; fmt = định dạng nhãn; labelAll = ghi nhãn mọi điểm */
   function lines(series, months, fmt, labelAll, ticksFmt) {
