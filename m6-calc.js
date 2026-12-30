@@ -125,14 +125,25 @@
   function mixList(o) { return Object.keys(o).map(function (k) { return { key: k, v: o[k] }; }).filter(function (x) { return x.v; }).sort(function (a, b) { return b.v - a.v; }); }
   function kmEx(agg, run, kind, prices) {
     if (!run) return null;
-    var pfx = "CD|", ds = 0, md = {}, mc = {}, grp = {}; (prices || []).forEach(function (p) { if (p.sku && p.group && !grp[p.sku]) grp[p.sku] = p.group; });
+    var participant=null,pfx = "CD|", ds = 0, md = {}, mc = {}, grp = {}; (prices || []).forEach(function (p) { if (p.sku && p.group && !grp[p.sku]) grp[p.sku] = p.group; });
     (agg || []).forEach(function (x) {
-      if (x.lv === "ds") { var cd = String(x.code).indexOf(pfx) === 0; if (String(x.code).indexOf("SN|") === 0) return; if ((kind === "clear_date") !== cd) return; var g = cd ? String(x.code).slice(pfx.length) : x.code; ds += Number(x.sales) || 0; md[g] = (md[g] || 0) + (Number(x.sales) || 0); }
+      if (x.lv === "ds") { var cd = String(x.code).indexOf(pfx) === 0; if (String(x.code).indexOf("SN|") === 0) return; if ((kind === "clear_date") !== cd) return; var g = cd ? String(x.code).slice(pfx.length) : x.code; if(String(g).startsWith("BP|")){participant=(participant||0)+Number(x.sales||0);g=g.slice(3)}
+      ds += Number(x.sales) || 0; md[g] = (md[g] || 0) + (Number(x.sales) || 0); }
       else if (x.lv === "sku" && x.kind === kind) { var gg = grp[x.key] || "(Chưa có nhóm hàng)"; mc[gg] = (mc[gg] || 0) + (Number(x.amount) || 0); }
     });
-    return { ds: ds > 0 ? rnd(ds) : null, mixDs: mixList(md), mixCost: mixList(mc), unit: "đ", kh: null };
+    return { participant, ds: ds > 0 ? rnd(ds) : null, mixDs: mixList(md), mixCost: mixList(mc), unit: "đ", kh: null };
+  }
+  function periodError(rows,month){
+    const meta=(rows||[]).find(r=>r[0]==="META");
+    if(!meta)return "";
+    let info;
+    try{info=JSON.parse(meta[22])}catch(e){return "Không đọc được thông tin kỳ CTTB"}
+    if(info.ky&&month&&info.ky!==month)return "BC 7.2 khác kỳ lưu "+month;
+    return (info.W||[]).find(w=>/BC 7\.2 là kỳ .*file doanh số chỉ có tháng/i.test(w))||"";
   }
   function monthResult(inp) {
+    const invalid=periodError(inp.cttb?.rows,inp.month);
+    if(invalid)inp={...inp,cttb:{...inp.cttb,has:false}};
     var out = {}, old = inp.old ? oldGroups(inp.old.rows || [], inp.old.names, inp.old.T) : null;
     out.hang = kmGroup(inp.basic && inp.basic.agg, inp.basic && inp.basic.run, "basic", "CTKM Basic"); out.hang.ex = kmEx(inp.basic && inp.basic.agg, inp.basic && inp.basic.run, "basic", inp.prices);
     out.clear = kmGroup(inp.clear && inp.clear.agg, inp.clear && inp.clear.run, "clear_date", "CTKM Cận date"); out.clear.ex = kmEx(inp.clear && inp.clear.agg, inp.clear && inp.clear.run, "clear_date", inp.prices);
@@ -153,6 +164,7 @@
       if (m7.pg.has) { act = (act || 0) + m7.pg.total; parts.push({ key: "PG sampling", cur: m7.pg.total }); if (st === "missing") st = "partial"; notes = notes.concat(warnNotes(m7.pg.warnings)); } else miss7.push("PG sampling");
       if (miss7.length) notes.push("Chưa nhập " + miss7.join(", ") + " tháng " + inp.month + " (tính 0).");
     }
+    if(invalid)notes.unshift(invalid);
     var sd = (shop.drivers || []).slice(); if (m7 && (m7.sp.has || m7.pg.has)) sd.unshift(drv("Cấu phần ngân sách Shop sữa", parts));
     out.sua = { state: st, actual: act === null ? null : rnd(act), notes: notes, drivers: sd, ckQuarter: ckq && ckq.full ? ckq.actual : null, parts: parts,
       detail: { head: ["Vùng", "Số KH đạt", "Thưởng trưng bày Shop sữa (đ)"], rows: shop.rows, extra: ckq && ckq.detail && inp.quarter ? ckq.detail : null } };
@@ -165,10 +177,10 @@
     });
     shopRows.forEach(function (r) {
       var current=milkByCode[code(r[5])];
-      shopDs += !current ? (Number(String(r[22]||"").split("\u241F")[3])||0) : current;
+      shopDs += current==null ? (Number(String(r[22]||"").split("\u241F")[3])||0) : current;
        if (String(r[13]) === "1") shopDat++; });
     cnSua.forEach(function (x) { for (var i = 0; i < 10; i++) if (CN_WATER.indexOf(i) >= 0) cnMd[CN_GROUPS[i]] = (cnMd[CN_GROUPS[i]] || 0) + (Number(x.g && x.g[i]) || 0); });
-    out.sua.ex = { ds: shopDs > 0 ? rnd(shopDs) : null, dsCost: shop.amount, mixDs: mixList(cnMd), mixCost: [], unit: "đ", kh: shopRows.length ? { dat: shopDat, tong: shopRows.length } : null, ckq: ckq && ckq.full ? { actual: ckq.actual, ds: ckq.ds, kh: ckq.kh } : null };
+    out.sua.ex = { ds: shopDs > 0 ? rnd(shopDs) : null, invalid,dsCost: act, mixDs: mixList(cnMd), mixCost: [], unit: "đ", kh: !invalid&&shopRows.length ? { dat: shopDat, tong: shopRows.length } : null, ckq: ckq && ckq.full ? { actual: ckq.actual, ds: ckq.ds, kh: ckq.kh } : null };
     out.hm = !m7 ? { state: "missing", actual: null, notes: ["Chưa đọc được dữ liệu Hàng mẫu CTKM của tháng " + inp.month + " (cần quyền admin hoặc chưa kết nối)."], detail: null }
       : !m7.hm.has ? { state: "missing", actual: null, notes: ["Chưa nhập Hàng mẫu CTKM tháng " + inp.month + " (chọn sản phẩm/số lượng và tải định biên nhân sự ở CTKM → Hàng mẫu)."].concat(warnNotes(m7.hm.warnings)), detail: null }
       : { state: (m7.hm.warnings || []).some(function (w) { return /giá/i.test(w.msg); }) ? "partial" : "ok", actual: rnd(m7.hm.total), notes: warnNotes(m7.hm.warnings), drivers: [drv("Vùng", m7.hm.byVung), drv("Sản phẩm", m7.hm.byLine)], detail: { head: ["Vùng", "Thành tiền (đ)"], rows: m7.hm.byVung.map(function (x) { return [x.key, rnd(x.cur)]; }) } };
@@ -186,6 +198,12 @@
       else if(+r[9]>0)complete=false;
       var d = Number(r[9]) || 0; tbDs += d; tbMd[TB_NAMES[r[0]] || r[0]] = (tbMd[TB_NAMES[r[0]] || r[0]] || 0) + d; if (String(r[13]) === "1") tbDat++; });
     out.tb.ex = tbRows.length ? { ds: complete && tbMoney>0 ? rnd(tbMoney) : null, cartons:tbDs, mixDs: mixList(tbMd), mixCost: mixList((out.tb.drivers && out.tb.drivers[0] ? out.tb.drivers[0].rows : []).reduce(function (o, r) { o[r.key] = r.cur; return o; }, {})), unit: "thùng", kh: { dat: tbDat, tong: tbRows.length } } : null;
+    const meta=inp.cttb?.rows?.find(r=>r[0]==="META");
+    if(!invalid&&meta&&out.tb.ex){
+      const warning=JSON.parse(meta[22]).W?.find(w=>w.includes("Chưa có danh sách tủ đông"));
+      if(warning){out.tb.ex.warning=warning;out.tb.notes.push(warning)}
+    }
+    if(invalid){out.tb.ex={invalid};out.tb.notes=[invalid]}
     if (out.sampling && out.sampling.actual !== null && m7 && m7.sb) out.sampling.ex = m7.sb.ex || null;
     return out;
   }
@@ -259,6 +277,6 @@
     return out;
   }
 
-  root.M6CALC = { analyze: analyze, siWater: siWater, prevMonth: prevMonth, CATS: CATS, TB_NAMES: TB_NAMES, monthEnd: monthEnd, quarterOf: quarterOf, kmGroup: kmGroup, oldGroups: oldGroups, cttbWin: cttbWin, shopGroup: shopGroup, tbGroup: tbGroup, monthResult: monthResult, m7Pack: m7Pack, withBudget: withBudget, combine: combine };
+  root.M6CALC = { periodError, analyze: analyze, siWater: siWater, prevMonth: prevMonth, CATS: CATS, TB_NAMES: TB_NAMES, monthEnd: monthEnd, quarterOf: quarterOf, kmGroup: kmGroup, oldGroups: oldGroups, cttbWin: cttbWin, shopGroup: shopGroup, tbGroup: tbGroup, monthResult: monthResult, m7Pack: m7Pack, withBudget: withBudget, combine: combine };
   if (typeof module !== "undefined" && module.exports) module.exports = root.M6CALC;
 })(typeof window !== "undefined" ? window : globalThis);

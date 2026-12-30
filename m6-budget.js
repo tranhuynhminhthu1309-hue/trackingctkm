@@ -318,7 +318,62 @@
       return result;
     }catch(e){return fallback}
   }
+  // Các kỳ cũ chưa lưu riêng doanh số đơn Basic. Chỉ đối chiếu khi mở Basic.
+  async function basicHistory(m,group){
+    const ex=group?.ex;
+    if(!ex||ex.participant!=null||!(group.actual>0))return;
+    const requestPin=pin(),base="&thang="+encodeURIComponent(m)+"&kind=basic";
+    const codes=new Set(),orders=new Set();
+    let amount=0;
+    async function collect(filter,level){
+      if(pin()!==requestPin)throw Error("Đã đổi tài khoản");
+      const j=await get("km.orders",base+filter);
+      if(!j.ok||!Array.isArray(j.rows))throw Error("Không đọc được đơn");
+      if(j.truncated||j.total>j.rows.length){
+        if(level===0){
+          const km=await get("km.init","&thang="+encodeURIComponent(m));
+          for(const x of km.agg||[])if(x.lv==="npp"&&x.kind==="basic")codes.add(x.code);
+          if(!codes.size)throw Error("Thiếu mã Basic");
+          const queue=[...codes];
+          async function next(){while(queue.length)await collect("&code="+encodeURIComponent(queue.shift()),1)}
+          await Promise.all([next(),next()]);
+          return;
+        }
+        if(level===1){
+          const km=await get("km.init","&thang="+encodeURIComponent(m));
+          const regions=new Set((km.agg||[]).filter(x=>x.lv==="npp"&&x.kind==="basic"&&filter==="&code="+encodeURIComponent(x.code)).map(x=>x.vung));
+          for(const region of regions){
+            if(!region)throw Error("Thiếu vùng");
+            await collect(filter+"&vung="+encodeURIComponent(region),2);
+          }
+          return;
+        }
+        throw Error("Danh sách đơn bị giới hạn");
+      }
+      for(const x of j.rows)if((!x.kind||x.kind==="basic")&&x.giftQty>0&&x.order){
+        amount+=Number(x.amount)||0;orders.add(String(x.order));
+      }
+    }
+    try{
+      await collect("",0);
+      if(!orders.size||Math.abs(amount-group.actual)>1)throw Error("Tổng chi tiết chưa khớp thực chi");
+      const raw=await window.getMonth(m);
+      if(!raw.ok||raw.thang!==m||!raw.donhang)throw Error("Thiếu bảng đơn hàng");
+      let total=0;ex.orderCount=orders.size;
+      for(const r of raw.donhang){
+        const date=String(r[1]||""),match=date.match(/^(\d\d)-\d\d-(\d{4})/);
+        const period=match?match[2]+"-"+match[1]:/^\d{4}-\d\d/.test(date)?date.slice(0,7):null;
+        if(period&&period!==m)continue;
+        if(!orders.delete(String(r[0])))continue;
+        const p=String(r[8]||"").split("|");
+        total+=[r[6],r[7],p[0],p[1],p[2],p[6]].reduce((a,v)=>a+(+v||0),0);
+      }
+      ex.unmatched=orders.size;ex.estimated=true;
+      if(total>0)ex.participant=total;
+    }catch(e){ex.lookupError="Chưa đủ dữ liệu đối chiếu. Tính và lưu lại BC 5.1 đúng tháng."}
+  }
   window.M6X = {
+    basicHistory,
     milkGroups: async function(m){
       const j=await get("cn.get","&thang="+encodeURIComponent(m),true);
       return j&&j.ok&&j.month===m?j.rows:[];
@@ -327,7 +382,7 @@
     months: function () { return (S.months || []).slice().sort(); },
     month: function (m) { return computeMonth(m).then(async function (c) { var sv = sellinOf(c); return { month: m, groups: C.withBudget(c.res, budgetsOf(m)), suaCk: c.suaCk, hasOld: c.hasOld, slots: await monthSlots(m,c.slots || null), sellin: sv.total, sellinPlan: sv.cfg ? Number(sv.cfg.plan) || 0 : 0 }; }); },
     restore: function (m) { return ensureOld(m); },
-    clear: function () { S.cache = {}; GC = {}; GCT = {}; },
+    clear: function () { window.clearMonthCache?.(); S.cache = {}; GC = {}; GCT = {}; },
     prefetch: function (ms) { (ms || []).forEach(function (m) { get("km.init", "&thang=" + encodeURIComponent(m)).catch(function () {}); get("cn.get", "&thang=" + encodeURIComponent(m)).catch(function () {}); get("m7.get", "&thang=" + encodeURIComponent(m)).catch(function () {}); getCttb(m).catch(function () {}); }); }
   };
   window.addEventListener("ctkm:changed", function () { S.cache = {}; GC = {}; GCT = {}; S.loadedPin = null; if (window.clearMonthCache) window.clearMonthCache(); });

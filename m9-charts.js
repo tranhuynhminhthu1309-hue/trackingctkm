@@ -5,7 +5,7 @@
   function vn(x, d) { return (Math.round(x * Math.pow(10, d)) / Math.pow(10, d)).toLocaleString("vi-VN"); }
   /** Số tiền ngắn: 1,23 tỷ / 456 tr / 12.345 */
   function short(n) { if (n === null || n === undefined || isNaN(n)) return "–"; var a = Math.abs(n); if (a >= 1e9) return vn(n / 1e9, 2) + " tỷ"; if (a >= 1e6) return vn(n / 1e6, 1) + " tr"; return vn(n, 0); }
-  function pct(x) { return x === null || x === undefined ? "–" : vn(x * 100, 1) + "%"; }
+  function pct(x) { return x === null || x === undefined ? "–" : vn(x * 100, 2) + "%"; }
   function mlabel(m) { return "T" + m.slice(5, 7) + "/" + m.slice(2, 4); }
   function nice(mx) { if (!(mx > 0)) return 1; var p = Math.pow(10, Math.floor(Math.log(mx) / Math.LN10)), f = mx / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; }
   var W = 420, H = 200, L = 44, R = 10, T = 20, B = 28, PW = W - L - R, PH = H - T - B;

@@ -118,7 +118,7 @@ body.m3on #intro,body.m3on #sync,body.m3on #upc,body.m3on #warns,body.m3on #out{
 @container(max-width:625px){
  #m9 .cg.monthly,#m9 .cg.monthly:has(>.cc:nth-child(4)),#m9 .cg.monthly:has(>.cc:last-child:nth-child(2)){grid-template-columns:1fr}
 }
-</style></head><body><main>
+</style><style>#m3out.badPeriod>:not(.fb):not(#milkDash){display:none!important}</style></head><body><main>
 <h1>Tổng hợp chương trình ngành nước</h1>
 <p class="sub" id="intro">Tải 3 file hằng tháng, web tự đếm số suất thực tế và so với định biên theo từng vùng. Dữ liệu được lưu vào Google Sheet riêng, mỗi tháng một bộ, xem lại được các tháng cũ. <b>Bản web 14/11/2026 · có On top Yogurt.</b></p>
 
@@ -208,7 +208,7 @@ function excelWorker(){
   self.onmessage=async ({data:file})=>{
     try{
       importScripts("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
-      const wb=XLSX.read(await file.arrayBuffer(),{type:"array",sheets:0,dense:true,cellHTML:false,cellFormula:false,cellText:false});
+      const wb=XLSX.read(await file.arrayBuffer(),{type:"array",raw:true,sheets:0,dense:true,cellHTML:false,cellFormula:false,cellText:false});
       const ws=wb.Sheets[wb.SheetNames[0]];
       if(!ws||!ws["!ref"])throw Error("Trang tính đầu tiên trống.");
       const range=XLSX.utils.decode_range(ws["!ref"]);
@@ -496,7 +496,7 @@ function shopPeriod(id,current,months,read,draw){
       }catch(e){missing.push(month)}
     }
     if(!live())return;
-    output.innerHTML=(missing.length?'<p class="warn">Chưa tải được '+missing.join(", ")+'. Các tháng này chưa được cộng.</p>':"")+
+    output.innerHTML=(missing.length?'<p class="warn">Chưa có dữ liệu hợp lệ cho '+missing.join(", ")+'. Các tháng này chưa được cộng.</p>':"")+
       (valid.length?(valid.length>1?'<p class="sub">Cộng '+valid.length+' tháng có dữ liệu · Mỗi KH được tính theo từng tháng. Tỷ lệ tính trên tổng lượt.</p>':"")+draw(valid,single):"Chưa có dữ liệu.");
   }
   mode.onchange=to.onchange=update;
@@ -735,7 +735,7 @@ var QT={}; /* thùng sữa Shop Sữa theo tháng lấy từ kết quả CTTB đ
 function quarterMonths(){var y=curMonth().slice(0,4);return[10,11,12].map(function(i){return y+"-"+i})}
 function loadQuarterTh(){var Q=quarterMonths();QT={};
   return Promise.all(Q.map(function(m){return fetch(API_URL+"?mod=cttb&pin="+encodeURIComponent($("#pin").value)+"&thang="+m+"&t="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
-    if(!j||!j.ok||!j.rows||j.thang!==m)return;var o={};j.rows.forEach(function(r){if(r[0]!=="shop")return;var f=String(r[12]);while(f.length<4)f="0"+f;if(f[3]==="1")return;o[String(r[5])]=(o[String(r[5])]||0)+(+r[9]||0)});QT[m]=o}).catch(function(){})}))}
+    if(!j||!j.ok||!j.rows||j.thang!==m||M6CALC.periodError(j.rows,m))return;var o={};j.rows.forEach(function(r){if(r[0]!=="shop")return;var f=String(r[12]);while(f.length<4)f="0"+f;if(f[3]==="1")return;o[String(r[5])]=(o[String(r[5])]||0)+(+r[9]||0)});QT[m]=o}).catch(function(){})}))}
 function bonusSuaRows(){var fm=$("#fm").value,fv=$("#fv").value,cm=curMonth(),Q=quarterMonths(),by={},K={};
   Q.forEach(function(m){var a=m===cm?L58.filter(function(x){return x.p==="sua"}):(SQ[m]||[]);a.forEach(function(x){var c=K[x.k]||(K[x.k]={d:0,n:0,t:0,x:x});c.d+=x.ds;c.n++;c.x=m===cm||!K[x.k].cur?x:c.x;if(m===cm)c.cur=1;c.t+=(QT[m]&&QT[m][x.k])||0})});
   var A=[];Object.keys(K).forEach(function(k){var c=K[k],x=c.x,d=DBM[x.vk]||{},mien=d.mien||x.mien||"",vung=d.vung||x.v||"";if((fm&&mien!==fm)||(fv&&vung!==fv))return;
@@ -930,7 +930,10 @@ function progOf(ct){var c=N(ct),k=CFG.kw;
   if(k.shop&&c.indexOf(N(k.shop))>=0)return"shop";
   if(k.sua&&c.indexOf(N(k.sua))>=0)return"sua";
   if(k.fz&&c.indexOf(N(k.fz))>=0)return"fz";return""}
-function ymOf(v){var s=tx(v),m;if(m=s.match(/^(\d{2})-(\d{2})$/))return"20"+m[1]+"-"+m[2];if(m=s.match(/^(\d{4})[-\/]?(\d{2})/))return m[1]+"-"+m[2];return""}
+function ymOf(v){var s=tx(v),m;
+  if(/^\d{5}$/.test(s)&&+s>=36526&&+s<73051)return new Date((+s-25569)*86400000).toISOString().slice(0,7);
+  if(m=s.match(/^(?:\d{1,2}[\/-])?(0?[1-9]|1[012])[\/-](20\d{2})$/))return m[2]+"-"+m[1].padStart(2,"0");
+  if(m=s.match(/^(\d{2})-(\d{2})$/))return"20"+m[1]+"-"+m[2];if(m=s.match(/^(\d{4})[-\/]?(\d{2})/))return m[1]+"-"+m[2];return""}
 function parse72(){var o=[],odd={};body("f72").forEach(function(r){var kh=nc(gv("f72",r,"kh"));if(!kh)return;var p=progOf(gv("f72",r,"ct"));
   if(!p){var c=tx(gv("f72",r,"ct"));odd[c]=(odd[c]||0)+1;return}
   o.push({p:p,kh:kh,kn:tx(gv("f72",r,"kn")),mien:tx(gv("f72",r,"mien")),vung:tx(gv("f72",r,"vung")),mp:tx(gv("f72",r,"mp")),np:tx(gv("f72",r,"np")),muc:tx(gv("f72",r,"muc")).replace(/\.0+$/,""),td:tx(gv("f72",r,"td")),tinh:tx(gv("f72",r,"tinh")),money:/VND|VNĐ|DONG/.test(RAW.f72.H[MP.f72.dsv]||"")&&tx(gv("f72",r,"dsv"))!==""?num(gv("f72",r,"dsv")):null,dsv:num(gv("f72",r,"dsv")),ky:ymOf(gv("f72",r,"ky"))})});
@@ -958,7 +961,12 @@ function calc(){
   var months={};so.forEach(function(t){if(t.ym)months[t.ym]=(months[t.ym]||0)+1});
   var pl=uniq(Object.keys(months).concat(ky72?[ky72]:[])).sort().reverse();
   if(!PER||pl.indexOf(PER)<0)PER=ky72||pl[0]||"";
-  if(ky72&&Object.keys(months).length&&!months[ky72])W.push("BC 7.2 là kỳ "+ky72+" nhưng file doanh số chỉ có tháng "+Object.keys(months).sort().join(", ")+". Hãy kiểm tra lại file doanh số.");
+  if((ky72&&PER!==ky72)||(PER&&Object.keys(months).length&&!months[PER])||Object.keys(kc).length>1){
+    const msg="Dừng tính và lưu CTTB. Kỳ BC 7.2 "+Object.keys(kc).join(", ")+" · Sell-out "+Object.keys(months).join(", ")+" · Kỳ chọn "+PER+". Hãy chọn các file cùng tháng.";
+    $("#m3msg").textContent=msg;$("#m3smsg").textContent="";
+    $("#m3warns").innerHTML='<div class="warn err">'+E(msg)+'</div>';
+    MODEL=null;$("#m3out").hidden=true;updSave();$("#m3go").disabled=false;return false;
+  }
   /* master KH + vùng -> miền từ file doanh số */
   var cust={},vm={},canon={},canonV={},npReg={},inSO={};
   var learn=function(r){if(r.mien&&!canon[N(r.mien)])canon[N(r.mien)]=r.mien;if(r.vung&&!canonV[V(r.vung)])canonV[V(r.vung)]=r.vung;
@@ -977,7 +985,7 @@ function calc(){
     var l=N(t.loai),b=l==="HANG BAN"||l==="KH TRA HANG BAN"?"ban":l==="HANG KM"||l==="KH TRA HANG KM"?"km":"";
     if(!b){loaiOdd[t.loai]=1;return}
     if(!CFG.ret&&l.indexOf("KH TRA")===0)return;
-    if(N(t.dv)!=="THUNG"){unitBad++;return}
+    if(N(t.dv)!=="THUNG"&&!(MP.fso.dv<0&&RAW.fso.H[MP.fso.sl]==="SO LUONG THUNG")){unitBad++;return}
     var s=S[t.kh]||(S[t.kh]={});if(fl.sua){var ty=typeOf(t.nhom);if(ty){s.ty=s.ty||{};var o2=s.ty[ty]||(s.ty[ty]={ban:0,km:0});o2[b]+=t.q}}
     ["stc","adca","sua","fz"].forEach(function(c){if(fl[c]){var o=s[c]||(s[c]={ban:0,km:0});o[b]+=t.q}})});
   var TY=function(kh,km){var o=S[kh]&&S[kh].ty,a=[];if(o)Object.keys(o).forEach(function(k){if(rd(o[k].ban+(km?o[k].km:0))>0)a.push(k)});return a.sort()};
@@ -1060,7 +1068,8 @@ function calc(){
   MODEL={rows:rows,W:W,ky:ky72,pl:pl,nhom:Object.keys(nhom).map(function(k){return nhom[k]}),dupFW:dupFW,has:{ww:!!WW,shop:!!L54},cfg:{thr:clone(CFG.thr),rw:clone(CFG.rw),wwM:wwOn?CFG.wwM:"",ovr:clone(ovr),rwp:clone(CFG.rwp||[])},saved:false};
   LOADPIN=$("#pin").value;$("#m3fk").hidden=false;
   $("#m3fk").innerHTML=pl.map(function(m){return'<option value="'+m+'"'+(m===PER?" selected":"")+'>Kỳ '+m+(m===ky72?" (BC 7.2)":"")+'</option>'}).join("")||'<option value="">Kỳ (không xác định)</option>';
-  fillF();renderCfg();$("#m3out").hidden=false;render();updSave();if(!RESTORING&&!pendingFiles.size&&!failedFiles.size&&$("#upc")&&!$("#upc").hidden&&isMon(PER))doSave(true)}
+  fillF();renderCfg();$("#m3out").hidden=false;render();updSave();if(ky72&&!Object.keys(months).length)$("#m3msg").textContent="Không nhận diện được tháng sell-out. Kiểm tra kỳ trước khi lưu thủ công.";
+  if(Object.keys(months).length&&ky72&&!RESTORING&&!pendingFiles.size&&!failedFiles.size&&$("#upc")&&!$("#upc").hidden&&isMon(PER))doSave(true)}
 
 /* ---------- bộ lọc & hiển thị ---------- */
 function fillS(sel,all,vals,keep){var cur=keep?$(sel).value:"";$(sel).innerHTML='<option value="">'+all+'</option>'+uniq(vals).sort().map(function(x){return'<option value="'+E(x)+'">'+E(x)+'</option>'}).join("");if(cur&&vals.indexOf(cur)>=0)$(sel).value=cur}
@@ -1108,7 +1117,9 @@ function summ(R){var A=R.filter(function(r){return!r.out}),o={};P.forEach(functi
    fz:{tot:f.length,td:c(f,function(r){return r.tdOk}),ds:c(f,function(r){return r.dsOk}),dat:c(f,kq),th:sm(f)},
    ww:{tot:w.length,ds:c(w,function(r){return r.dsOk}),dat:c(w,kq),th:sm(w)},
    shop:{reg:h.length,ap:c(h,function(r){return r.ap}),td:c(h,function(r){return r.ap&&r.tdOk}),ds:c(h,function(r){return r.ap&&r.dsOk}),dat:c(h,kq),bud:sm(h)}}}
-function render(){if(!MODEL)return;var lk=window.M3LOCK||"";if(lk&&$("#m3fp").value!==lk)$("#m3fp").value=lk;
+function render(){if(!MODEL)return;
+  $("#m3out").classList.toggle("badPeriod",!!MODEL.invalid);
+  var lk=window.M3LOCK||"";if(lk&&$("#m3fp").value!==lk)$("#m3fp").value=lk;
   /* trang chương trình riêng (vd CTTB Shop sữa): ẩn bộ chọn chương trình và các tab chương trình khác */
   $("#m3fp").hidden=!!lk;$("#m3pt").parentNode.style.display=lk?"none":"";if(lk&&TAB!==lk){TAB=lk;SORT=0;seg("#m3pt",TAB)}
   var R=filt(),Z=summ(R),pf=$("#m3fp").value,sh=function(p){return!pf||pf===p};
@@ -1123,6 +1134,7 @@ function render(){if(!MODEL)return;var lk=window.M3LOCK||"";if(lk&&$("#m3fp").va
     const m=$("#m3fm").value,v=$("#m3fv").value,n=$("#m3fn").value;
     shopPeriod("milkDash",now,SAVED,async month=>{
       if(month===now){
+        if(MODEL.invalid)throw Error(MODEL.invalid);
         if(MODEL.saved)await recoverMilk(month,R);
         return;
       }
@@ -1130,7 +1142,7 @@ function render(){if(!MODEL)return;var lk=window.M3LOCK||"";if(lk&&$("#m3fp").va
       const j=await res.json();
       if(!j.ok||j.thang!==month||!j.rows)throw Error();
       const old=fromRows(j.rows,month);
-      if(old.has.shop===false)throw Error();
+      if(old.invalid||old.has.shop===false)throw Error();
       const rows=old.rows.filter(r=>r.p==="shop"&&(!m||m===r.mien)&&(!v||v===r.vung)&&(!n||n===r.mp));
       await recoverMilk(month,rows);
       history.set(month,rows);
@@ -1160,6 +1172,10 @@ function render(){if(!MODEL)return;var lk=window.M3LOCK||"";if(lk&&$("#m3fp").va
    (sh("ww")?kv("Bảng 3 · Trưng bày tủ đông Want Want",[["Tổng KH đăng ký",fmt(Z.ww.tot)],["Đạt doanh số "+wwL(CC())+ON("ww"),fmt(Z.ww.ds)],["Tổng KH đạt",fmt(Z.ww.dat)],["Tổng thùng Frozen 201ml",fmt(Z.ww.th)]],MODEL.has.ww?"":"Chưa tải danh sách tủ đông Want Want."):"")+
    (sh("shop")?kv("Bảng 4 · Trưng bày Shop Sữa",[["Tổng KH đăng ký BC 5.4",fmt(Z.shop.reg)],["KH trạng thái Đã duyệt",fmt(Z.shop.ap)],["Trade chấm Đạt (trong KH đã duyệt)",fmt(Z.shop.td)],["Đạt điều kiện doanh số (≥ "+shopLbl()+ON("shop")+") (trong KH đã duyệt)",fmt(Z.shop.ds)],["Tổng KH đạt",fmt(Z.shop.dat)],["Tổng ngân sách thưởng",fmt(Z.shop.bud)+" đ"]],MODEL.has.shop?"":"Chưa tải BC 5.4."):"")+'</div>';
   $("#m3warns").innerHTML=MODEL.W.filter(function(t){return!lk||(lk==="shop"?!/frozen|tủ đông|trưng bày sữa|3 chương trình/i.test(t):true)}).map(function(t){return'<div class="warn">'+E(t)+'</div>'}).join("");
+  if(MODEL.invalid){
+    $("#m3warns").innerHTML='<div class="warn err">'+E(MODEL.invalid)+' Kết quả kỳ này không hợp lệ. Hãy nạp lại dữ liệu cùng tháng.</div>';
+    $("#m3bnq").hidden=true;return;
+  }
   renderOv();renderDet();renderBonus()}
 /* ---------- Chi tiết tiền thưởng Shop Sữa (mẫu báo cáo thưởng, xuất Excel) ---------- */
 var BS_H=["SHOP SỈ/SHOP SỮA","MONTH","Vùng","Khu vực","Tên tỉnh","Mã NPP","Tên NPP","Mã khách hàng","Tên khách hàng","Sản lượng tối thiểu (thùng)","Kết quả chấm trưng bày","Sản lượng thực tế","Doanh số thực tế tháng/quý","Kết quả","Tiền thưởng"];
@@ -1216,7 +1232,7 @@ $("#m3kq").onclick=function(e){var b=e.target.closest("button");if(b){KQ=b.datas
 function seg(id,v){Array.prototype.forEach.call($(id).children,function(b){b.className=b.dataset.v===v?"on":""})}
 $("#m3q").oninput=function(){renderDet()};
 $("#m3fm").onchange=function(){fillF();render()};$("#m3fv").onchange=function(){fillF();render()};$("#m3fn").onchange=function(){syncD();render()};$("#m3dv").onchange=function(){$("#m3fv").value=this.value;fillF();render()};$("#m3dn").onchange=function(){$("#m3fn").value=this.value;syncD();render()};$("#m3fp").onchange=function(){var p=$("#m3fp").value;if(p){TAB=p;seg("#m3pt",TAB)}render()};
-$("#m3fk").onchange=function(){PER=$("#m3fk").value;busy(function(){calc()})};
+$("#m3fk").onchange=function(){PER=$("#m3fk").value;busy(calc)};
 $("#m3rs").onclick=function(){$("#m3fm").value="";$("#m3fv").value="";$("#m3fn").value="";$("#m3fp").value=window.M3LOCK||"";$("#m3q").value="";KQ="";seg("#m3kq","");fillF();render()};
 
 /* ---------- xuất Excel ---------- */
@@ -1300,13 +1316,13 @@ $("#m3cfgb").onclick=function(e){var dl=e.target.dataset||{};if(dl.sporst!=null)
 
 /* ---------- chạy tính toán ---------- */
 function busy(fn){$("#m3msg").innerHTML='<span class="spin"></span>Đang tính toán...';$("#m3go").disabled=true;
-  setTimeout(function(){try{fn();$("#m3msg").textContent="Đã tính xong · kỳ "+(PER||"không xác định")+"."}catch(e){$("#m3msg").textContent="";$("#m3warns").innerHTML='<div class="warn err">Không tính được: '+E(e.message)+'</div>';console.error(e)}$("#m3go").disabled=!(RAW.f72&&RAW.fso)},40)}
+  setTimeout(function(){try{if(fn()===false)return;$("#m3msg").textContent="Đã tính xong · kỳ "+(PER||"không xác định")+"."}catch(e){$("#m3msg").textContent="";$("#m3warns").innerHTML='<div class="warn err">Không tính được: '+E(e.message)+'</div>';console.error(e)}$("#m3go").disabled=!(RAW.f72&&RAW.fso)},40)}
 $("#m3go").onclick=function(){
   var need=[];if(!RAW.f72)need.push("BC 7.2");if(!RAW.fso)need.push("File doanh số");
   if(need.length){$("#m3warns").innerHTML='<div class="warn err">Thiếu file bắt buộc: '+need.join(", ")+'.</div>';return}
   var bad=[];["f72","fso","f54","fww"].forEach(function(k){if(RAW[k])SPEC[k].req.forEach(function(f){if(MP[k][f]<0)bad.push(SPEC[k].name+": "+SPEC[k].f.filter(function(x){return x.k===f})[0].l)})});
   if(bad.length){$("#m3warns").innerHTML='<div class="warn err">Chưa nhận diện được cột: '+E(bad.join("; "))+'. Mở phần Cấu hình để chọn cột tương ứng.</div>';$("#m3cfg").open=true;return}
-  $("#m3warns").innerHTML="";busy(function(){calc();$("#m3up").open=false})};
+  $("#m3warns").innerHTML="";busy(function(){if(calc()===false){$("#m3go").disabled=false;return false}$("#m3up").open=false})};
 
 /* ---------- lưu / xem kết quả theo kỳ (Google Sheet, dataset "cttb") ---------- */
 var isMon=function(m){return/^\d{4}-\d{2}$/.test(m||"")};
@@ -1322,7 +1338,7 @@ function fromRows(rows,t){var meta={},R=[],seen={};
     var f=String(r[12]);while(f.length<4)f="0"+f;
     var o={p:r[0],mien:r[1],vung:r[2],mp:String(r[3]),np:String(r[4]),kh:String(r[5]),kn:String(r[6]),dk:String(r[7]),td:String(r[8]),ds:+r[9]||0,dsTxt:String(r[10]),dsCond:String(r[11]),tdOk:f[0]==="1",dsOk:f[1]==="1",ap:f[2]==="1",out:f[3]==="1",kq:String(r[13])==="1",ly:String(r[14]),muc:String(r[15]).replace(/\.0+$/,""),qua:+r[16]||0,qt:String(r[17]),qu:String(r[18]),loai:String(r[19]),trung:String(r[20]),uu:String(r[21])},e=String(r[22]||"").split(SEP);o.tinh=e[0]||"";o.money=e[1]==="VND"?+e[2]:null;o.dsv=+e[1]||0;o.tdRaw=e[2]||"";o.dss=+e[3]||0;R.push(o)});
   R=R.filter(Boolean);
-  return{rows:R,W:meta.W||[],ky:meta.ky||t,pl:[t],nhom:[],dupFW:meta.dupFW||0,has:meta.has||{ww:true,shop:true},cfg:meta.cfg&&meta.cfg.thr&&meta.cfg.rw?meta.cfg:{thr:clone(CFG.thr),rw:clone(CFG.rw)},saved:true,month:t}}
+  return{invalid:M6CALC.periodError(rows,t),rows:R,W:meta.W||[],ky:meta.ky||t,pl:[t],nhom:[],dupFW:meta.dupFW||0,has:meta.has||{ww:true,shop:true},cfg:meta.cfg&&meta.cfg.thr&&meta.cfg.rw?meta.cfg:{thr:clone(CFG.thr),rw:clone(CFG.rw)},saved:true,month:t}}
 function loadSaved(t,quiet,listOnly,revision){LOADPIN=$("#pin").value;$("#m3smsg").innerHTML='<span class="spin"></span>Đang tải...';
   return fetch(API_URL+"?mod=cttb&pin="+encodeURIComponent($("#pin").value)+"&thang="+encodeURIComponent(t||"latest")+"&t="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
     if(revision!=null&&(revision!==fileRevision||LOADPIN!==$("#pin").value))return;
@@ -1375,6 +1391,6 @@ afterLoad();
 })();
 </script>
 <script src="ui-kit.js?v=20261223b"></script><script src="m4-lib.js?v=20261223b"></script>
-<script src="m4-calc.js?v=20261228d"></script><script src="m4.js?v=20261223b"></script><script src="m4km.js?v=20261228c"></script><script src="m6-sellin.js?v=20261228b"></script><script src="m6-calc.js?v=money5"></script><script src="m6-budget.js?v=money5"></script>
+<script src="m4-calc.js?v=audit8"></script><script src="m4.js?v=20261223b"></script><script src="m4km.js?v=audit8"></script><script src="m6-sellin.js?v=20261228b"></script><script src="m6-calc.js?v=audit8"></script><script src="m6-budget.js?v=audit8"></script>
 <script src="m7-calc.js?v=20261228d"></script>
-<script src="m7.js?v=20261229a"></script><script src="m9-charts.js?v=align7"></script><script src="m9-calc.js?v=money5"></script><script src="m9-trend.js?v=align7"></script><script src="m8-npp.js?v=20261223b"></script><script src="m5-nav.js?v=20261223b"></script><script src="m5-share.js?v=20261223b"></script></main></body></html>
+<script src="m7.js?v=20261229a"></script><script src="m9-charts.js?v=audit8"></script><script src="m9-calc.js?v=audit8"></script><script src="m9-trend.js?v=audit8"></script><script src="m8-npp.js?v=20261223b"></script><script src="m5-nav.js?v=20261223b"></script><script src="m5-share.js?v=20261223b"></script></main></body></html>

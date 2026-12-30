@@ -63,10 +63,10 @@
   function isCd(r) { return String(r.code).indexOf("CD|") === 0; }
   function isSn(r) { return String(r.code).indexOf("SN|") === 0; }
   function dsAll() { return (S.data ? S.data.agg : []).filter(function (r) { return r.lv === "ds" && (S.kind === "clear_date" ? isCd(r) : S.kind === "snack" ? isSn(r) : !isCd(r) && !isSn(r)); }); }
-  function dsPrev(R) { var o = { sales: 0, qty: 0 }, m = {}; R.agg.forEach(function (r) { if (r.lv === "ds" && !isCd(r) && !isSn(r)) { o.sales += r.sales; o.qty += r.salesQty; m[r.code] = 1; } }); o.ng = Object.keys(m).length; return o; }
+  function dsPrev(R) { var o = { sales: 0, qty: 0 }, m = {}; R.agg.forEach(function (r) { if (r.lv === "ds" && !isCd(r) && !isSn(r)) { o.sales += r.sales; o.qty += r.salesQty; m[String(r.code).replace(/^BP\|/,"")] = 1; } }); o.ng = Object.keys(m).length; return o; }
   function hasDs() { return dsAll().length > 0; }
   function dsRows() { return dsAll().filter(function (r) { return (!S.f.mien || r.mien === S.f.mien) && (!S.f.vung || r.vung === S.f.vung); }); }
-  function dsGroups() { var m = {}; dsRows().forEach(function (r) { var kc = String(r.code).replace(/^(CD|SN)\|/, ""), a = m[kc] = m[kc] || { key: kc, sales: 0, salesQty: 0 }; a.sales += r.sales; a.salesQty += r.salesQty; }); return Object.keys(m).map(function (k) { return m[k]; }); }
+  function dsGroups() { var m = {}; dsRows().forEach(function (r) { var kc = String(r.code).replace(/^(CD|SN|BP)\|/, ""), a = m[kc] = m[kc] || { key: kc, sales: 0, salesQty: 0 }; a.sales += r.sales; a.salesQty += r.salesQty; }); return Object.keys(m).map(function (k) { return m[k]; }); }
   var pct = function (a, b) { return b > 0 ? (a / b * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + "%" : "–"; };
   function filtering() { return !!(S.f.mien || S.f.vung || S.f.q); }
   function totals(rows) { var t = ZERO(); rows.forEach(function (r) { add(t, r); }); t.npp = group(rows.filter(function (r) { return r.giftQty > 0; }), function (r) { return r.key; }).length; return t; }

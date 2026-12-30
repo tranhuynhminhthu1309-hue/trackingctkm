@@ -184,12 +184,14 @@
 
     // 3b) Doanh số theo (NPP, nhóm hàng): chỉ ngành Frozen / Sữa / Jelly (DS_NGANH), Hàng Bán + KH Trả Hàng Bán (cột "Doanh Số"), tháng/NPP/vùng theo đơn gốc. Hàng KM và dòng chiết khấu nhóm không tính.
     //     kind "all": toàn bộ đơn trong tháng (dùng cho CTKM Basic). kind "clear_date": chỉ các đơn có mã chương trình Cận date (dùng cho CTKM Cận date).
+    // Phân tách doanh số ngành theo đơn có nhận quà Basic, không cộng trùng mã.
+    const basicOrders=new Set(rows.filter(r=>r.kind==="basic"&&r.giftQty>0).map(r=>r.order));
     var hasNganh = lines.some(function (l) { return l.ngh; }), cdOrd = {};
     lines.forEach(function (l) { var o = ordOf(l); if (l.codes.some(function (c) { return mechs[c] && mechs[c].kind === "clear_date"; })) cdOrd[o] = 1; });
     var DS = {}, dsOrd = {}, dsNoOrig = 0, dsOut = 0, dsNoDate = 0;
     function dsAdd(kind, l, o, d, npp, nm, vg) {
       var g = l.grp || "(Chưa có nhóm hàng)", k = kind + "\t" + npp + "\t" + g, a = DS[k];
-      if (!a) { var mien = regions[norm(vg)] || ""; if (!mien) unRegion[vg] = 1; a = DS[k] = { month: month, lv: "ds", code: (kind === "clear_date" ? CD_PFX : kind === "snack" ? SN_PFX : "") + g, kind: "all", key: npp, name: nm, vung: vg, mien: mien, orders: 0, suat: 0, giftQty: 0, amount: 0, sysQty: 0, missQty: 0, diffOrders: 0, sales: 0, salesQty: 0 }; }
+      if (!a) { var mien = regions[norm(vg)] || ""; if (!mien) unRegion[vg] = 1; a = DS[k] = { month: month, lv: "ds", code: (kind === "clear_date" ? CD_PFX : kind === "snack" ? SN_PFX : kind==="participant" ? "BP|" : "") + g, kind: "all", key: npp, name: nm, vung: vg, mien: mien, orders: 0, suat: 0, giftQty: 0, amount: 0, sysQty: 0, missQty: 0, diffOrders: 0, sales: 0, salesQty: 0 }; }
       a.sales += l.amt; a.salesQty += l.qty; if (l.kind === "sale" && !dsOrd[k + "\t" + o]) { dsOrd[k + "\t" + o] = 1; a.orders++; }
     }
     lines.forEach(function (l) {
@@ -198,7 +200,7 @@
       var o = ordOf(l), mt = meta[o]; if (l.kind === "ret" && !mt) dsNoOrig++;
       var d = mt ? mt.date : l.date, npp = mt ? mt.npp : l.npp, nm = mt ? mt.nppName : l.nppName, vg = mt ? mt.vung : l.vung;
       if (!d) { dsNoDate++; return; } if (d.slice(0, 7) !== month) { dsOut++; return; }
-      dsAdd(isSn ? "snack" : "all", l, o, d, npp, nm, vg);
+      dsAdd(isSn ? "snack" : basicOrders.has(o)?"participant":"all", l, o, d, npp, nm, vg);
       if (!isSn && STORE_CD_DS && cdOrd[o]) dsAdd("clear_date", l, o, d, npp, nm, vg);
     });
     Object.keys(DS).forEach(function (k) { DS[k].sales = Math.round(DS[k].sales); DS[k].salesQty = Math.round(DS[k].salesQty); });
