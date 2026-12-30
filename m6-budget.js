@@ -27,16 +27,26 @@
 
   /* ---------- API ---------- */
   function chk(j) { if (j && j.authError && window.showLogin) window.showLogin(j.error); return j; }
+  /* Giới hạn số yêu cầu chạy cùng lúc (Apps Script từ chối khi quá nhiều lần gọi song song → trước đây tháng đó bị coi là "chưa có số liệu") */
+  var NET = { n: 0, q: [] };
+  function net(url) {
+    return new Promise(function (res, rej) {
+      function go() { NET.n++; fetch(url, { cache: "no-store" }).then(function (r) { return r.json(); }).then(res, rej).then(function () { NET.n--; var nx = NET.q.shift(); if (nx) nx(); }); }
+      if (NET.n < 6) go(); else NET.q.push(go);
+    });
+  }
   var GC = {}; // bộ nhớ đệm 45 giây cho các lần đọc giống hệt nhau (ns.init, init, km.init, cn.get); xóa khi ghi dữ liệu hoặc bấm Tải lại
   function get(act, params, optional) {
-    var key = (optional?"optional:":"")+act + "|" + (params || "") + "|" + pin(), c = GC[key]; if (c && Date.now() - c.at < 45000) return c.p;
-    var p = fetch(API_URL + "?mod=m4&act=" + encodeURIComponent(act) + "&pin=" + encodeURIComponent(pin()) + (params || "") + "&t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(optional?function(j){return j}:chk).then(function (j) { if (!j || j.ok === false) delete GC[key]; return j; }, function (e) { delete GC[key]; throw e; });
+    var key = (optional?"optional:":"")+act + "|" + (params || "") + "|" + pin(), c = GC[key]; if (c && Date.now() - c.at < 300000) return c.p;
+    var p = net(API_URL + "?mod=m4&act=" + encodeURIComponent(act) + "&pin=" + encodeURIComponent(pin()) + (params || "") + "&t=" + Date.now()).then(optional?function(j){return j}:chk).then(function (j) { if (!j || j.ok === false) delete GC[key]; return j; }, function (e) { delete GC[key]; throw e; });
     GC[key] = { at: Date.now(), p: p }; return p;
   }
   function post(act, b) { GC = {}; GCT = {}; return fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ pin: pin(), mod: "m4", act: act }, b)) }).then(function (r) { return r.json(); }).then(chk); }
   var GCT = {};
-  function getCttb(m) { var c = GCT[m]; if (c && Date.now() - c.at < 45000) return c.p; var p = getCttb0(m); GCT[m] = { at: Date.now(), p: p }; p.catch(function () { delete GCT[m]; }); return p; }
-  function getCttb0(m) { return fetch(API_URL + "?mod=cttb&thang=" + encodeURIComponent(m) + "&pin=" + encodeURIComponent(pin()) + "&t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(chk); }
+  function getCttb(m) { var c = GCT[m]; if (c && Date.now() - c.at < 300000) return c.p; var p = getCttb0(m); GCT[m] = { at: Date.now(), p: p }; p.catch(function () { delete GCT[m]; }); return p; }
+  function getCttb0(m) { return net(API_URL + "?mod=cttb&thang=" + encodeURIComponent(m) + "&pin=" + encodeURIComponent(pin()) + "&t=" + Date.now()).then(chk); }
+  /* Đọc có thử lại 1 lần; vẫn lỗi thì ghi vào fail (KHÔNG coi là "tháng chưa có dữ liệu" và không lưu đệm tháng đó) */
+  function soft(fail, label, mk) { return mk().catch(function () { return new Promise(function (ok) { setTimeout(ok, 900); }).then(mk); }).catch(function (e) { if (e && /đăng nhập/i.test(e.message || "")) throw e; fail.push(label); return null; }); }
   function readAoa(f) { return typeof window.readFile === "function" ? window.readFile(f) : f.arrayBuffer().then(function (b) { var wb = XLSX.read(b, { type: "array" }); return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "" }); }); }
   function xl(sheets, name) { var wb = XLSX.utils.book_new(); sheets.forEach(function (s) { XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(s[1]), String(s[0]).replace(/[\\\/?*\[\]:]/g, " ").slice(0, 31)); }); XLSX.writeFile(wb, name + ".xlsx"); }
   var G = function (k) { return window[k]; };
@@ -54,7 +64,7 @@
     if (G("STAGE")) return Promise.resolve(window.curMonth() === m && (G("ROWS") || []).length ? snapshotOld() : null); // đang xem dữ liệu chưa lưu: không tự chuyển tháng
     var fth = q("#fth"), ok = function () { return fth && fth.value === m && (G("ROWS") || []).length > 0; };
     var step = window.curMonth() === m && ok() ? Promise.resolve() : Promise.resolve(window.loadServer(m));
-    return step.then(function () { return ok() && typeof window.loadQuarter === "function" ? window.loadQuarter() : null; }).then(function () { return ok() ? snapshotOld() : null; }).catch(function () { return null; });
+    return step.then(function () { return ok() && typeof window.loadQuarter === "function" ? window.loadQuarter() : null; }).then(function () { return ok() ? snapshotOld() : null; }).catch(function () { S.oldErrM = m; return null; });
   }
 
   /* ---------- Tải ---------- */
@@ -64,14 +74,23 @@
   function closesOf(m) { var o = null; ((S.ns && S.ns.closes) || []).forEach(function (x) { if (x.month === m) { o = o || { ver: x.ver, at: x.at, by: x.by, byCat: {} }; C.CATS.forEach(function (c) { if (c.n === x.cat) o.byCat[c.k] = x; }); } }); return o; }
   function computeMonth(m) {
     if (S.cache[m]) return Promise.resolve(S.cache[m]);
-    return Promise.all([get("km.init", "&thang=" + encodeURIComponent(m)), getCttb(m), get("cn.get", "&thang=" + encodeURIComponent(m)).catch(function () { return null; }), ensureOld(m), get("m7.get", "&thang=" + encodeURIComponent(m)).catch(function () { return null; })]).then(function (r) {
+    var fail = [], blocked = !!(G("STAGE") && typeof window.curMonth === "function" && window.curMonth() !== m), th = "&thang=" + encodeURIComponent(m);
+    S.oldErrM = null;
+    return Promise.all([soft(fail, "CTKM Basic/Cận date", function () { return get("km.init", th); }), soft(fail, "kết quả CTTB", function () { return getCttb(m); }), soft(fail, "BC 5.8 theo nhóm hàng", function () { return get("cn.get", th); }), ensureOld(m), soft(fail, "Hàng mẫu/PG/VPKM/Sampling", function () { return get("m7.get", th); })]).then(function (r) {
       var km = r[0] || {}, ct = r[1] || {}, old = r[3], cnr = r[2] && r[2].ok && r[2].month === m ? r[2].rows || [] : []; if (km.ok === false && km.authError) throw new Error(km.error || "Cần đăng nhập.");
+      if (!old && S.oldErrM === m) fail.push("Số suất (Shop sỉ, On top)");
       var run = km.ok && km.run && km.month === m ? km.run : null, rows = ct.ok && ct.thang === m ? (ct.rows || []) : [];
       return (function () {
         var inp = { month: m, basic: { agg: run ? km.agg : [], run: run }, clear: { agg: run ? km.agg : [], run: run }, old: old, cttb: { rows: rows, has: rows.some(function (x) { return x[0] !== "META"; }) }, prices: S.gia || [], cfg: S.ns.cfg, priceAt: K.priceAt, quarter: false, cn: { rows: cnr }, m7: (window.M7CALC && r[4] && r[4].ok && r[4].month === m) ? C.m7Pack(window.M7CALC, r[4], { month: m, prices: S.gia || [], priceAt: K.priceAt }) : null };
         var res = C.monthResult(inp), ck = old ? C.oldGroups(old.rows, old.names, old.T).suaCk : null;
         var m7d = r[4] && r[4].ok && r[4].month === m ? r[4] : null;
-        return (S.cache[m] = { res: res, suaCk: ck, hasOld: !!old, slots: old ? old.slots : null, at: new Date(), si: m7d ? { rows: m7d.si || [], cfg: m7d.sicfg || null } : null });
+        /* Ghi rõ nguyên nhân thiếu số: lỗi kết nối hoặc màn Số suất đang giữ dữ liệu chưa Lưu, thay vì báo chung "chưa có dữ liệu" */
+        var AFF = { "CTKM Basic/Cận date": ["hang", "clear"], "kết quả CTTB": ["sua", "tb"], "BC 5.8 theo nhóm hàng": ["si", "sua"], "Số suất (Shop sỉ, On top)": ["ck", "si"], "Hàng mẫu/PG/VPKM/Sampling": ["sua", "hm", "vp", "sampling"] };
+        fail.forEach(function (f) { (AFF[f] || []).forEach(function (k) { if (res[k]) { res[k].notes = ["Không tải được " + f + " tháng " + m + " (lỗi kết nối máy chủ). Bấm Tải lại."].concat(res[k].notes || []); } }); });
+        if (blocked && !old) ["ck", "si"].forEach(function (k) { if (res[k]) res[k].notes = ["Màn Số suất đang giữ dữ liệu chưa Lưu của tháng " + window.curMonth() + " nên chưa đọc được tháng " + m + ". Lưu (hoặc tải lại trang) rồi bấm Tải lại."]; });
+        var obj = { res: res, suaCk: ck, hasOld: !!old, slots: old ? old.slots : null, at: new Date(), si: m7d ? { rows: m7d.si || [], cfg: m7d.sicfg || null } : null, fail: fail.slice(), blocked: blocked && !old };
+        if (!fail.length && !(blocked && !old)) S.cache[m] = obj; /* tháng lỗi/bị chặn không lưu đệm để lần sau đọc lại */
+        return obj;
       })();
     });
   }
@@ -141,6 +160,8 @@
     h += '<div class="kp" style="margin-top:8px"><div class="k"><span>Sell in thực tế' + (partial ? " (chưa đủ tháng)" : "") + "</span><b>" + nf(v.sell) + ' đ</b></div><div class="k"><span>Sell in kế hoạch</span><b>' + (v.plan > 0 ? nf(v.plan) + " đ" : "–") + '</b></div>' +
       '<div class="k"><span>% chi phí kế hoạch</span><b>' + pct1(T.planPct) + '</b></div><div class="k' + (T.over ? " kr" : "") + '"><span>% chi phí thực tế</span><b' + (T.over ? ' style="color:var(--r)"' : "") + ">" + pct1(T.actPct) + "</b>" + (T.delta !== null ? '<span class="nt">' + (T.delta > 0 ? "+" : "") + (Math.round(T.delta * 10) / 10).toLocaleString("vi-VN") + " điểm % so với kế hoạch</span>" : "") + "</div></div>";
     if (!(v.plan > 0)) h += '<div class="warn">Chưa nhập <b>Sell in kế hoạch</b>' + (S.view === "quarter" ? " đủ cho các tháng" : "") + ": chưa so sánh được % chi phí kế hoạch / vượt hay không." + (ed ? " Nhập ở mục Sell in (SAP) bên dưới." : "") + "</div>";
+    var mg = an.rows.filter(function (r) { return r.actual === null && r.budget !== null; }).map(function (r) { return r.n; });
+    if (mg.length) h += '<div class="warn">Chưa có thực chi của: ' + E(mg.join(", ")) + ". % chi phí thực tế ở trên chưa gồm các nhóm này nên đang thấp hơn thực tế.</div>";
     if (partial) h += '<div class="warn">Quý này mới có Sell in của ' + v.months.filter(function (x) { return x.total !== null; }).length + "/" + v.months.length + " tháng: % chi phí thực tế có thể cao hơn thực tế.</div>";
     h += '<div class="tw"><table class="kt"><thead><tr><th>Nhóm ngân sách</th><th class="n">Ngân sách kế hoạch (đ)</th><th class="n">% CP kế hoạch</th><th class="n">Thực chi (đ)</th><th class="n">% CP thực tế</th><th class="n">+/- (điểm %)</th><th>Trạng thái</th><th>Ghi chú</th></tr></thead><tbody>' +
       an.rows.map(function (r) { return "<tr><td><b>" + E(r.n) + '</b></td><td class="n">' + (r.budget === null ? "–" : nf(r.budget)) + '</td><td class="n">' + pct1(r.planPct) + '</td><td class="n">' + (r.actual === null ? "–" : nf(r.actual)) + '</td><td class="n">' + pct1(r.actPct) + '</td><td class="n"' + (r.rateHi ? ' style="color:var(--r);font-weight:700"' : "") + ">" + (r.delta === null ? "–" : (r.delta > 0 ? "+" : "") + (Math.round(r.delta * 10) / 10).toLocaleString("vi-VN")) + "</td><td>" + (r.over === null ? '<span class="chip mut">Chưa đủ số</span>' : r.over ? '<span class="chip bad">Vượt</span>' : r.rateHi ? '<span class="chip wn">Tỷ lệ cao hơn KH</span>' : '<span class="chip ok">Không vượt</span>') + '</td><td class="nt" style="white-space:normal">' + E(r.why) + "</td></tr>"; }).join("") +
@@ -378,12 +399,12 @@
       const j=await get("cn.get","&thang="+encodeURIComponent(m),true);
       return j&&j.ok&&j.month===m?j.rows:[];
     },
-    ready: function () { return S.ns && S.loadedPin === pin() ? Promise.resolve(true) : loadAll(false).then(function () { return !!S.ns; }, function () { return false; }); },
+    ready: function () { return S.ns && S.loadedPin === pin() ? Promise.resolve(true) : loadAll(false).then(function () { var ok = !!S.ns; if (ok && !S.warmed) { S.warmed = true; var ms = (S.months || []).slice().sort().filter(function (x) { return x >= "2026-10"; }); setTimeout(function () { window.M6X.prefetch(ms); }, 0); } return ok; }, function () { return false; }); },
     months: function () { return (S.months || []).slice().sort(); },
-    month: function (m) { return computeMonth(m).then(async function (c) { var sv = sellinOf(c); return { month: m, groups: C.withBudget(c.res, budgetsOf(m)), suaCk: c.suaCk, hasOld: c.hasOld, slots: await monthSlots(m,c.slots || null), sellin: sv.total, sellinPlan: sv.cfg ? Number(sv.cfg.plan) || 0 : 0 }; }); },
+    month: function (m) { return computeMonth(m).then(async function (c) { var sv = sellinOf(c); return { month: m, groups: C.withBudget(c.res, budgetsOf(m)), suaCk: c.suaCk, hasOld: c.hasOld, slots: await monthSlots(m,c.slots || null), sellin: sv.total, sellinPlan: sv.cfg ? Number(sv.cfg.plan) || 0 : 0, fail: c.fail || [] }; }); },
     restore: function (m) { return ensureOld(m); },
     clear: function () { window.clearMonthCache?.(); S.cache = {}; GC = {}; GCT = {}; },
-    prefetch: function (ms) { (ms || []).forEach(function (m) { get("km.init", "&thang=" + encodeURIComponent(m)).catch(function () {}); get("cn.get", "&thang=" + encodeURIComponent(m)).catch(function () {}); get("m7.get", "&thang=" + encodeURIComponent(m)).catch(function () {}); getCttb(m).catch(function () {}); }); }
+    prefetch: function (ms) { var t = function (m) { return "&thang=" + encodeURIComponent(m); }; (ms || []).forEach(function (m) { [get("km.init", t(m)), get("cn.get", t(m)), get("m7.get", t(m)), getCttb(m)].forEach(function (p) { p.catch(function () {}); }); if (typeof window.getMonth === "function") { try { window.getMonth(m).catch(function () {}); } catch (e) {} } }); try { if (typeof window.curMonth === "function" && typeof window.getMonth === "function") window.getMonth(window.curMonth()).catch(function () {}); } catch (e) {} },
   };
   window.addEventListener("ctkm:changed", function () { S.cache = {}; GC = {}; GCT = {}; S.loadedPin = null; if (window.clearMonthCache) window.clearMonthCache(); });
   function show() { sec.hidden = false; if (!S.ns || S.loadedPin !== pin()) loadAll(false); else render(); }

@@ -112,7 +112,7 @@
     if (S.running) { S.again = true; return; }
     S.running = true; S.err = ""; if (force) { window.M6X.clear(); } /* giữ số liệu đang hiện cho tới khi có số mới (không để trống màn hình) */
     var ms = Cc.range(from, to), cm = typeof window.curMonth === "function" ? window.curMonth() : null, out = [], chain = Promise.resolve(); if (window.M6X.prefetch) window.M6X.prefetch(ms); /* đọc song song mọi tháng, phần nạp màn cũ vẫn tuần tự */
-    ms.forEach(function (m) { chain = chain.then(function () { S.busy = "Đang đọc số liệu tháng " + m + "..."; render(); return window.M6X.month(m).then(async function (r) { if(basic)await window.M6X.basicHistory(m,r.groups?.find(g=>g.k==="hang")); out.push(r); }, function () { out.push({ month: m, groups: null }); }); }); });
+    ms.forEach(function (m) { chain = chain.then(function () { S.busy = "Đang đọc số liệu tháng " + m + "..."; render(); return window.M6X.month(m).then(async function (r) { if(basic)await window.M6X.basicHistory(m,r.groups?.find(g=>g.k==="hang")); out.push(r); if (!S.raw[key]) { S.raw[key] = out; S.partial = S.partial || {}; S.partial[key] = true; } /* hiện dần từng tháng khi đọc xong */ }, function () { out.push({ month: m, groups: null }); }); }); });
     chain.then(function () { return cm ? window.M6X.restore(cm) : null; }).then(function () { S.raw[key] = out; S.at = new Date(); S.partial = S.partial || {}; S.partial[key] = out.some(function (x) { return !x.groups || (x.fail && x.fail.length); }); }).catch(function (e) { S.err = "Không tính được: " + e.message; }).then(function () {
       S.busy = ""; S.running = false; render(); if (S.refresh) { S.refresh = false; S.again = false; run(true); } else if (S.again) { S.again = false; run(false); }
     });
