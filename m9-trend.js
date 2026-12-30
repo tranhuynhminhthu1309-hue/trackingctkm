@@ -9,7 +9,7 @@
   var E = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var nf = function (n) { return n === null || n === undefined ? "–" : Math.round(Number(n)).toLocaleString("vi-VN"); };
   function cacheKey(){return (S.scope==="basic"?"basic|":"")+S.from+"|"+S.to}
-  const basicNote="Đường xanh liền lấy thực chi Basic chia cho toàn bộ doanh số Frozen, Sữa và Jelly. Đường cam đứt lấy cùng chi phí chia cho doanh số ba ngành này trên các đơn nhận quà Basic. Mỗi điểm tính riêng một tháng. Hai tỷ lệ phía trên lấy tổng chi phí chia cho tổng doanh số tương ứng trong kỳ.";
+  const basicNote="Đường xanh liền lấy thực chi Basic chia cho toàn bộ doanh số Frozen, Sữa và Jelly. Đường cam đứt lấy cùng chi phí chia cho doanh số ba ngành này trên các đơn nhận KM Basic. Mỗi điểm tính riêng một tháng. Hai tỷ lệ phía trên lấy tổng chi phí chia cho tổng doanh số tương ứng trong kỳ.";
   var pc = Ch.pct;
   var S = { scope: "", from: "", to: "", busy: "", err: "", raw: {}, months: [], open: true, tbl: false, running: false, at: null };
   var css = document.createElement("style");
@@ -56,17 +56,12 @@
     if (hasSlots) c += card("Thực chi và số suất được duyệt theo tháng", combo(rows, r.slotRows), lgd([["Ngân sách duyệt", "s2"], ["Thực chi", "s1"]]).replace("</div>", '<span><i style="background:none;border-top:3px solid var(--s5);height:0;border-radius:0;width:14px"></i>Suất duyệt</span></div>'));
     else c += card("Thực chi theo tháng", Ch.bars(rows.map(function (x) { return { month: x.month, budget: x.budget, actual: x.actual, missing: x.actual === undefined }; })), lgd([["Ngân sách duyệt", "s2"], ["Thực chi", "s1"]]));
     c += card("Lũy kế thực chi so với ngân sách", Ch.lines([{ name: "Lũy kế ngân sách", cls: "s2", dash: true, pts: rows.map(function (x) { return { v: x.actual === undefined ? null : x.cumBudget || null }; }) }, { name: "Lũy kế thực chi", cls: "s1", pts: rows.map(function (x) { return { v: x.actual === undefined ? null : x.cumActual }; }) }], months, Ch.short, false), lgd([["Ngân sách", "s2"], ["Thực chi", "s1"]]));
-    if(S.scope==="tb"){
-      const unit=v=>v==null?"—":nf(v)+" đ";
-      const pts=rows.map(x=>({v:x.perUnit==null?null:x.perUnit}));
-      c+=card("Chi phí mỗi thùng theo tháng",Ch.lines([{name:"Chi phí / thùng",cls:"s1",pts}],months,unit,true),'<div class="nt">Chi phí quà trưng bày ÷ sản lượng (thùng) của khách hàng tham gia trong BC 7.2.</div>');
-    }
     if (!rows.some(x=>x.rDs!=null) && S.scope==="sua") c+=card("Chi phí / Doanh số theo tháng","Chưa có doanh số bằng đồng. Kiểm tra BC 5.8.","");
     if(S.scope==="basic"){
       c+=card("Chi phí / Doanh số Basic theo tháng",Ch.lines([
         {name:"Toàn ngành",cls:"s1",pts:rows.map(x=>({v:x.rDs??null}))},
-        {name:"Đơn nhận quà",cls:"s2",dash:true,pts:rows.map(x=>({v:x.ratio2??null}))}
-      ],months,Ch.pct,true),lgd([["Toàn ngành","s1"],["Đơn nhận quà","s2"]]));
+        {name:"Đơn nhận KM",cls:"s2",dash:true,pts:rows.map(x=>({v:x.ratio2??null}))}
+      ],months,Ch.pct,true),lgd([["Toàn ngành","s1"],["Đơn nhận KM","s2"]]));
     }else if (rows.some(function (x) { return x.rDs !== null && x.rDs !== undefined; })) c += card("Chi phí / " + (S.scope==="basic"?"DS toàn ngành":r.dsLabel || "Doanh số") + " theo tháng", Ch.lines([{ name: "Chi phí / " + (S.scope==="basic"?"DS toàn ngành":r.dsLabel || "Doanh số"), cls: "s3", pts: rows.map(function (x) { return { v: x.rDs === undefined ? null : x.rDs }; }) }, { name: "Lũy kế", cls: "s2", dash: true, pts: rows.map(function (x) { return { v: x.cumRDs === undefined ? null : x.cumRDs }; }) }], months, Ch.pct, true), lgd([["Theo tháng","s3"],["Lũy kế","s2"]]));
     const monthly=c;
     c="";
@@ -81,8 +76,8 @@
   }
   function tables(r) {
     var mx = Math.max.apply(null, r.rows.map(function (x) { return x.actual || 0; }).concat([0]));
-    var h = '<div class="tw"><table class="kt"><thead><tr><th>Tháng</th><th class="n">Ngân sách (đ)</th><th class="n">Thực chi (đ)</th><th class="n">Thực chi / NS</th><th class="n">Lũy kế NS (đ)</th><th class="n">Lũy kế thực chi (đ)</th><th class="n">Lũy kế / NS</th><th class="n">' + (S.scope==="basic"?"DS toàn ngành":r.dsLabel || "Doanh số") + ' (đ)</th><th class="n">Chi phí / ' + (r.dsLabel === "Sell in" ? "Sell in" : "DS") + '</th><th class="n">Lũy kế CP / ' + (r.dsLabel === "Sell in" ? "Sell in" : "DS") + '</th>'+(S.scope==='basic'?'<th class="n">DS đơn nhận quà (đ)</th><th class="n">CP / DS đơn nhận quà</th>':S.scope==='tb'?'<th class="n">Sản lượng (thùng)</th><th class="n">Chi phí / thùng (đ)</th>':'')+'</tr></thead><tbody>' +
-      r.rows.map(function (x) { return "<tr><td>" + E(x.month) + (x.note ? '<div class="nt">' + E(x.note) + "</div>" : "") + '</td><td class="n">' + nf(x.budget) + '</td><td class="n">' + nf(x.actual) + '</td><td class="n">' + pc(x.use) + '</td><td class="n">' + nf(x.cumBudget) + '</td><td class="n">' + nf(x.cumActual) + '</td><td class="n">' + pc(x.cumUse) + '</td><td class="n">' + nf(x.ds) + '</td><td class="n">' + pc(x.rDs) + '</td><td class="n">' + pc(x.cumRDs) + "</td>"+(S.scope==="basic"?'<td class="n">'+nf(x.participant)+'</td><td class="n">'+pc(x.ratio2)+'</td>':S.scope==="tb"?'<td class="n">'+nf(x.qty)+'</td><td class="n">'+nf(x.perUnit)+'</td>':'')+"</tr>"; }).join("") + "</tbody></table></div>";
+    var h = '<div class="tw"><table class="kt"><thead><tr><th>Tháng</th><th class="n">Ngân sách (đ)</th><th class="n">Thực chi (đ)</th><th class="n">Thực chi / NS</th><th class="n">Lũy kế NS (đ)</th><th class="n">Lũy kế thực chi (đ)</th><th class="n">Lũy kế / NS</th><th class="n">' + (S.scope==="basic"?"DS toàn ngành":r.dsLabel || "Doanh số") + ' (đ)</th><th class="n">Chi phí / ' + (r.dsLabel === "Sell in" ? "Sell in" : "DS") + '</th><th class="n">Lũy kế CP / ' + (r.dsLabel === "Sell in" ? "Sell in" : "DS") + '</th>'+(S.scope==='basic'?'<th class="n">DS đơn nhận KM (đ)</th><th class="n">CP / DS đơn nhận KM</th>':'')+'</tr></thead><tbody>' +
+      r.rows.map(function (x) { return "<tr><td>" + E(x.month) + (x.note ? '<div class="nt">' + E(x.note) + "</div>" : "") + '</td><td class="n">' + nf(x.budget) + '</td><td class="n">' + nf(x.actual) + '</td><td class="n">' + pc(x.use) + '</td><td class="n">' + nf(x.cumBudget) + '</td><td class="n">' + nf(x.cumActual) + '</td><td class="n">' + pc(x.cumUse) + '</td><td class="n">' + nf(x.ds) + '</td><td class="n">' + pc(x.rDs) + '</td><td class="n">' + pc(x.cumRDs) + "</td>"+(S.scope==="basic"?'<td class="n">'+nf(x.participant)+'</td><td class="n">'+pc(x.ratio2)+'</td>':'')+"</tr>"; }).join("") + "</tbody></table></div>";
     if (r.byGroup.length > 1) h += '<div class="tw" style="margin-top:8px"><table class="kt"><thead><tr><th>Nhóm ngân sách</th><th class="n">Ngân sách (đ)</th><th class="n">Thực chi (đ)</th><th class="n">Thực chi / NS</th><th class="n">Tỷ trọng thực chi</th></tr></thead><tbody>' + r.byGroup.map(function (g) { return "<tr><td>" + E(g.n) + '</td><td class="n">' + nf(g.budget) + '</td><td class="n">' + nf(g.actual) + '</td><td class="n">' + pc(g.use) + '</td><td class="n">' + pc(g.share) + "</td></tr>"; }).join("") + "</tbody></table></div>";
     if (r.mix.length) h += '<div class="tw" style="margin-top:8px"><table class="kt"><thead><tr><th>Nhóm hàng</th><th class="n">Doanh số / sản lượng (' + E(r.mixUnit) + ')</th><th class="n">Tỷ trọng</th><th class="n">Chi phí (đ)</th><th class="n">Tỷ trọng chi phí</th><th class="n">CP / DS</th></tr></thead><tbody>' + r.mix.map(function (g) { return "<tr><td>" + E(g.key) + '</td><td class="n">' + nf(g.ds) + '</td><td class="n">' + pc(g.dsShare) + '</td><td class="n">' + nf(g.cost) + '</td><td class="n">' + pc(g.costShare) + '</td><td class="n">' + pc(g.ratio) + "</td></tr>"; }).join("") + "</tbody></table></div>";
     return h;
@@ -99,14 +94,14 @@
         '<div class="k"><span>Thực chi / Ngân sách</span><b>' + pc(r.rUse) + '</b><small>tháng có đủ cả hai số</small></div>' +
         (S.scope === "tb" && r.rDs === null ? '<div class="k"><span>Chi phí / thùng</span><b>' + (r.perUnit == null ? "–" : nf(r.perUnit) + " đ") + '</b><small>' + (r.qtyTotal ? "sản lượng " + nf(r.qtyTotal) + " thùng (BC 7.2)" : "chưa có sản lượng") + "</small></div>" :
           '<div class="k"><span>Chi phí / ' + (S.scope==="basic"?"DS toàn ngành":r.dsLabel || "Doanh số") + '</span><b>' + pc(r.rDs) + '</b><small>' + (r.rDs === null ? "chưa có doanh số cơ sở" : (r.incomplete.length && S.scope !== "dash" ? "chưa gồm " + r.incomplete.map(Ch.mlabel).join(", ") + " · " : "") + (r.siMonths ? "Sell in " : "DS ") + Ch.short(r.dsSum) + " đ") + "</small></div>") +
-        (S.scope==="basic" ? '<div class="k"><span>Chi phí / DS đơn nhận quà</span><b>'+pc(r.ratio2)+'</b><small>'+(r.ds2?(r.estimated?"Ước tính · ":"")+"DS "+Ch.short(r.ds2)+" đ":"Chưa đủ đơn đối chiếu")+'</small></div></div>' :
+        (S.scope==="basic" ? '<div class="k"><span>Chi phí / DS đơn nhận KM</span><b>'+pc(r.ratio2)+'</b><small>'+(r.ds2?(r.estimated?"Ước tính · ":"")+"DS "+Ch.short(r.ds2)+" đ":"Chưa đủ đơn đối chiếu")+'</small></div></div>' :
         '<div class="k"><span>KH (buổi) đạt / tham gia</span><b>' + pc(r.rKh) + '</b><small>' + (r.rKh === null ? "chưa có số KH tham gia" : nf(r.khDat) + " / " + nf(r.khTong)) + "</small></div></div>");
       for(const msg of r.alerts)h+='<p role="status" style="border-left:3px solid var(--s2);padding:5px 10px">'+E(msg)+'</p>';
       if(S.scope==="basic"){
         h+='<p class="nt">'+E(basicNote)+'</p>';
         if(r.estimated)h+='<p class="nt">Cách 2 tạm tính từ đơn đã lưu. '+E(r.rows.filter(x=>x.estimated).map(x=>Ch.mlabel(x.month)+" còn "+nf(x.unmatched)+" / "+nf(x.orderCount)+" đơn chưa khớp").join(" · "))+'. Lưu lại BC 5.1 để tính trực tiếp.</p>';
       }
-      if(S.scope==="tb")h+='<p class="nt">Chi phí / Doanh số = tổng giá trị hàng trả thưởng ÷ cột "Doanh số/Sản lượng" của BC 7.2 của khách hàng tham gia (như cách tính trước đây). Với Sữa và Frozen cột này là số thùng nên tỷ lệ chỉ để so sánh giữa các tháng.</p>';
+      if(S.scope==="tb")h+='<p class="nt">Chi phí / Doanh số tháng = tổng giá trị hàng trả thưởng trưng bày ÷ Sell in của tháng. Tháng chưa tải Sell in thì chưa có tỷ lệ.</p>';
       h += charts(r, sc) + '<details class="tb" id="m9tb"' + (S.tbl ? " open" : "") + "><summary>Bảng số liệu chi tiết</summary>" + tables(r) + "</details><p class=\"nt\">" + sc.note + "</p>" + (r.siMissing && r.siMissing.length ? '<div class="nt">Chưa tải Sell in: ' + E(r.siMissing.join(", ")) + " — các tháng này chưa tính Chi phí / Sell in (không đưa vào lũy kế tỷ lệ).</div>" : "") + (r.missing.length ? '<div class="nt">Tháng chưa có số liệu (không cộng vào lũy kế): ' + E(r.missing.join(", ")) + ".</div>" : "");
     } else if (!S.busy) h += '<p class="empty">Đang chuẩn bị số liệu...</p>';
     sec.innerHTML = h + "</details>"; sec.hidden = false;
@@ -128,7 +123,7 @@
   sec.addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; e.stopPropagation(); if (b.id === "m9go") { e.preventDefault(); run(true); } else if (b.id === "m9x") { e.preventDefault(); exportXl(); } });
   function exportXl() {
     var out = S.raw[cacheKey()]; if (!out) return; var r = Cc.build(S.scope, out), wb = XLSX.utils.book_new(), add = function (n, a) { XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(a), n); };
-    if(S.scope==="basic")add("So sánh Basic",[[basicNote],[Cc.SCOPES.basic.note],["Tháng","Thực chi","DS ngành","CP/DS ngành","DS đơn nhận quà","CP/DS đơn nhận quà","Nguồn","Đơn chưa khớp","Tổng đơn"],...r.rows.map(x=>[x.month,x.actual,x.ds,x.rDs,x.participant,x.ratio2,x.estimated?"Ước tính":x.participant?"BC 5.1":"Thiếu",x.unmatched,x.orderCount]),["Lũy kế",r.cumActual,r.dsSum,r.rDs,r.ds2,r.ratio2,r.estimated?"Ước tính":""]]);
+    if(S.scope==="basic")add("So sánh Basic",[[basicNote],[Cc.SCOPES.basic.note],["Tháng","Thực chi","DS ngành","CP/DS ngành","DS đơn nhận KM","CP/DS đơn nhận KM","Nguồn","Đơn chưa khớp","Tổng đơn"],...r.rows.map(x=>[x.month,x.actual,x.ds,x.rDs,x.participant,x.ratio2,x.estimated?"Ước tính":x.participant?"BC 5.1":"Thiếu",x.unmatched,x.orderCount]),["Lũy kế",r.cumActual,r.dsSum,r.rDs,r.ds2,r.ratio2,r.estimated?"Ước tính":""]]);
     if(r.alerts.length)add("Cảnh báo",r.alerts.map(x=>[x]));
     add("Theo tháng", [["Tháng", "Ngân sách", "Thực chi", "Thực chi/NS", "Lũy kế NS", "Lũy kế thực chi", "Lũy kế/NS", "Doanh số", "Chi phí/DS", "Lũy kế CP/DS"]].concat(r.rows.map(function (x) { return [x.month, x.budget, x.actual, x.use, x.cumBudget, x.cumActual, x.cumUse, x.ds, x.rDs, x.cumRDs]; })));
     add("Theo nhóm ngân sách", [["Nhóm", "Ngân sách", "Thực chi", "Thực chi/NS", "Tỷ trọng"]].concat(r.byGroup.map(function (g) { return [g.n, g.budget, g.actual, g.use, g.share]; })));
