@@ -180,7 +180,7 @@
       shopDs += current==null ? (Number(String(r[22]||"").split("\u241F")[3])||0) : current;
        if (String(r[13]) === "1") shopDat++; });
     cnSua.forEach(function (x) { for (var i = 0; i < 10; i++) if (CN_WATER.indexOf(i) >= 0) cnMd[CN_GROUPS[i]] = (cnMd[CN_GROUPS[i]] || 0) + (Number(x.g && x.g[i]) || 0); });
-    out.sua.ex = { ds: shopDs > 0 ? rnd(shopDs) : null, invalid,dsCost: act, mixDs: mixList(cnMd), mixCost: [], unit: "đ", kh: !invalid&&shopRows.length ? { dat: shopDat, tong: shopRows.length } : null, ckq: ckq && ckq.full ? { actual: ckq.actual, ds: ckq.ds, kh: ckq.kh } : null };
+    out.sua.ex = { ds: shopDs > 0 ? rnd(shopDs) : null, invalid, lack: (!m7 ? ["Hàng mẫu Sampling", "PG sampling"] : miss7.slice()), dsCost: act, mixDs: mixList(cnMd), mixCost: [], unit: "đ", kh: !invalid&&shopRows.length ? { dat: shopDat, tong: shopRows.length } : null, ckq: ckq && ckq.full ? { actual: ckq.actual, ds: ckq.ds, kh: ckq.kh } : null };
     out.hm = !m7 ? { state: "missing", actual: null, notes: ["Chưa đọc được dữ liệu Hàng mẫu CTKM của tháng " + inp.month + " (cần quyền admin hoặc chưa kết nối)."], detail: null }
       : !m7.hm.has ? { state: "missing", actual: null, notes: ["Chưa nhập Hàng mẫu CTKM tháng " + inp.month + " (chọn sản phẩm/số lượng và tải định biên nhân sự ở CTKM → Hàng mẫu)."].concat(warnNotes(m7.hm.warnings)), detail: null }
       : { state: (m7.hm.warnings || []).some(function (w) { return /giá/i.test(w.msg); }) ? "partial" : "ok", actual: rnd(m7.hm.total), notes: warnNotes(m7.hm.warnings), drivers: [drv("Vùng", m7.hm.byVung), drv("Sản phẩm", m7.hm.byLine)], detail: { head: ["Vùng", "Thành tiền (đ)"], rows: m7.hm.byVung.map(function (x) { return [x.key, rnd(x.cur)]; }) } };
@@ -197,7 +197,7 @@
       if(fields[1]==="VND"&&fields[2]&&Number.isFinite(+fields[2]))tbMoney+=Number(fields[2]);
       else if(+r[9]>0)complete=false;
       var d = Number(r[9]) || 0; tbDs += d; tbMd[TB_NAMES[r[0]] || r[0]] = (tbMd[TB_NAMES[r[0]] || r[0]] || 0) + d; if (String(r[13]) === "1") tbDat++; });
-    out.tb.ex = tbRows.length ? { ds: complete && tbMoney>0 ? rnd(tbMoney) : null, cartons:tbDs, mixDs: mixList(tbMd), mixCost: mixList((out.tb.drivers && out.tb.drivers[0] ? out.tb.drivers[0].rows : []).reduce(function (o, r) { o[r.key] = r.cur; return o; }, {})), unit: "thùng", kh: { dat: tbDat, tong: tbRows.length } } : null;
+    out.tb.ex = tbRows.length ? { ds: tbDs > 0 ? rnd(tbDs) : null, cartons:tbDs, mixDs: mixList(tbMd), mixCost: mixList((out.tb.drivers && out.tb.drivers[0] ? out.tb.drivers[0].rows : []).reduce(function (o, r) { o[r.key] = r.cur; return o; }, {})), unit: "thùng", kh: { dat: tbDat, tong: tbRows.length } } : null;
     const meta=inp.cttb?.rows?.find(r=>r[0]==="META");
     if(!invalid&&meta&&out.tb.ex){
       const warning=JSON.parse(meta[22]).W?.find(w=>w.includes("Chưa có danh sách tủ đông"));
