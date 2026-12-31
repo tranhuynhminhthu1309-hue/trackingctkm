@@ -1182,7 +1182,8 @@ var BS_H=["SHOP SỈ/SHOP SỮA","MONTH","Vùng","Khu vực","Tên tỉnh","Mã 
 function bsRows(){var thr=(MODEL.cfg&&MODEL.cfg.thr&&MODEL.cfg.thr.shop)||CC().thr.shop,mo=monthLbl(MODEL.month||PER);
   return filt(1).filter(function(r){return r.p==="shop"&&!r.out}).map(function(r){
     var o=nppOf(r.mp,r.np,r.tinh,r.mien,r.vung);
-    return["SHOP SỮA",mo,String(o.mien).toUpperCase(),String(o.vung).toUpperCase(),tinhName(o.tinh),r.mp,o.np,r.kh,r.kn,thr,r.tdRaw||(r.td&&r.tdOk?"Dat":"-"),r.ds,Math.round(r.dss||0),r.kq?"ĐẠT":"-",r.kq?r.qua:0]})
+    var mt=/≥\s*(\d+(?:[.,]\d+)?)\s*thùng/.exec(r.dsCond||""),th=mt?+mt[1].replace(",","."):thr; /* ngưỡng thực tế của khách (đã gồm điều chỉnh theo miền/vùng) lấy từ điều kiện doanh số */
+    return["SHOP SỮA",mo,String(o.mien).toUpperCase(),String(o.vung).toUpperCase(),tinhName(o.tinh),r.mp,o.np,r.kh,r.kn,th,r.tdRaw||(r.td&&r.tdOk?"Dat":"-"),r.ds,Math.round(r.dss||0),r.kq?"ĐẠT":"-",r.kq?r.qua:0]})
   .sort(bonusCmp)}
 var BS_NUM=function(i){return i===9||i===11||i===12||i===14};
 function cap20(sel){var t=$(sel),w=t&&t.parentNode;if(!w)return;w.classList.add("cap");w.style.maxHeight="";var r=t.tBodies[0]&&t.tBodies[0].rows;if(r&&r.length>20){var h=r[20].offsetTop;w.style.maxHeight=Math.max(200,h+2)+"px"}} /* chỉ hiện 20 khách, còn lại lăn chuột trong khung */
