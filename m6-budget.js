@@ -31,8 +31,8 @@
   var NET = { n: 0, q: [] };
   function net(url) {
     return new Promise(function (res, rej) {
-      function go() { NET.n++; var t0 = Date.now(), mm = /[?&]act=([^&]+)/.exec(url) || /[?&]mod=([^&]+)/.exec(url); fetch(url, { cache: "no-store" }).then(function (r) { return r.json(); }).then(res, rej).then(function () { (S.tm = S.tm || []).push({ a: mm ? mm[1] : "?", ms: Date.now() - t0 }); NET.n--; var nx = NET.q.shift(); if (nx) nx(); }); }
-      if (NET.n < 6) go(); else NET.q.push(go);
+      function go() { NET.n++; var t0 = Date.now(), mm = /[?&]act=([^&]+)/.exec(url) || /[?&]mod=([^&]+)/.exec(url); var ac = typeof AbortController === "function" ? new AbortController() : null, tmo = ac ? setTimeout(function () { ac.abort(); }, 90000) : 0; fetch(url, ac ? { cache: "no-store", signal: ac.signal } : { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) { clearTimeout(tmo); return j; }, function (e) { clearTimeout(tmo); throw e; }).then(res, rej).then(function () { (S.tm = S.tm || []).push({ a: mm ? mm[1] : "?", ms: Date.now() - t0 }); NET.n--; var nx = NET.q.shift(); if (nx) nx(); }); }
+      if (NET.n < 4) go(); else NET.q.push(go);
     });
   }
   var GC = {}; // bộ nhớ đệm 45 giây cho các lần đọc giống hệt nhau (ns.init, init, km.init, cn.get); xóa khi ghi dữ liệu hoặc bấm Tải lại
@@ -59,12 +59,20 @@
     var sl = { si: 0, sua: 0, has: false }; rows.forEach(function (r) { if (r.loai === "CTTL" && (r.key === "si" || r.key === "sua")) { sl[r.key] += Number(r.tt) || 0; sl.has = true; } });
     return { rows: rows, names: G("NAMES") || {}, T: T ? { full: !!T.full } : { full: false }, slots: sl.has ? { si: sl.si, sua: sl.sua } : null };
   }
-  function ensureOld(m, withQ) {
+  /* Màn Số suất dùng biến toàn cục (ROWS, #fth): Tổng quan và Lũy kế cùng nạp sẽ giẫm lên nhau → tháng bị đọc ra rỗng và còn bị lưu đệm.
+     Mọi lần nạp đi qua MỘT hàng đợi tuần tự; lỗi thật (không phải tháng chưa có dữ liệu) được ghi nhận để thử lại. */
+  var OLDQ = Promise.resolve();
+  function ensureOld(m, withQ) { var run = function () { return ensureOld0(m, withQ); }, p = OLDQ.then(run, run); OLDQ = p.then(function () {}, function () {}); return p; }
+  function ensureOld0(m, withQ) {
     if (typeof window.loadServer !== "function" || typeof window.curMonth !== "function") return Promise.resolve(null);
     if (G("STAGE")) return Promise.resolve(window.curMonth() === m && (G("ROWS") || []).length ? snapshotOld() : null); // đang xem dữ liệu chưa lưu: không tự chuyển tháng
     var fth = q("#fth"), ok = function () { return fth && fth.value === m && (G("ROWS") || []).length > 0; };
-    var step = window.curMonth() === m && ok() ? Promise.resolve() : Promise.resolve(window.loadServer(m));
-    return step.then(function () { return ok() && withQ !== false && typeof window.loadQuarter === "function" ? window.loadQuarter() : null; }).then(function () { return ok() ? snapshotOld() : null; }).catch(function () { S.oldErrM = m; return null; });
+    var attempt = function (force) {
+      var step = window.curMonth() === m && ok() ? Promise.resolve() : Promise.resolve(window.loadServer(m, force));
+      return step.then(function () { return ok() && withQ !== false && typeof window.loadQuarter === "function" ? window.loadQuarter() : null; }).then(function () { return ok() ? snapshotOld() : null; });
+    };
+    var empty = function () { return typeof window.getMonth === "function" ? Promise.resolve(window.getMonth(m)).then(function (j) { return !!(j && j.ok && (!j.thang || !(j.dinhbien || []).length)); }, function () { return false; }) : Promise.resolve(true); };
+    return attempt(false).then(function (r) { if (r) return r; return empty().then(function (e) { if (e) return null; return new Promise(function (ok2) { setTimeout(ok2, 900); }).then(function () { return attempt(true); }).then(function (r2) { if (!r2) S.oldErrM = m; return r2; }); }); }).catch(function () { S.oldErrM = m; return null; });
   }
 
   /* ---------- Tải ---------- */
@@ -413,7 +421,7 @@
     month: function (m, scope) { var nd = NEEDS[scope] || NEED_ALL; return computeMonth(m, nd).then(async function (c) { var sv = sellinOf(c); return { month: m, groups: C.withBudget(c.res, budgetsOf(m)), suaCk: c.suaCk, hasOld: c.hasOld, slots: nd.old ? await monthSlots(m,c.slots || null) : null, sellin: sv.total, sellinPlan: sv.cfg ? Number(sv.cfg.plan) || 0 : 0, fail: c.fail || [] }; }); },
     restore: function (m) { return ensureOld(m); },
     clear: function () { window.clearMonthCache?.(); S.cache = {}; S.cacheP = {}; GC = {}; GCT = {}; },
-    prefetch: function (ms, scope) { var nd = NEEDS[scope] || NEED_ALL, t = function (m) { return "&thang=" + encodeURIComponent(m); }; (ms || []).forEach(function (m) { var a = []; if (nd.km) a.push(get("km.init", t(m))); if (nd.cn) a.push(get("cn.get", t(m))); if (nd.m7) a.push(get("m7.get", t(m))); if (nd.ct) a.push(getCttb(m)); a.forEach(function (p) { p.catch(function () {}); }); if (nd.old && typeof window.getMonth === "function") { try { window.getMonth(m).catch(function () {}); } catch (e) {} } }); try { if (nd.old && typeof window.curMonth === "function" && typeof window.getMonth === "function") window.getMonth(window.curMonth()).catch(function () {}); } catch (e) {} },
+    prefetch: function (ms, scope) { var nd = NEEDS[scope] || NEED_ALL, t = function (m) { return "&thang=" + encodeURIComponent(m); }; (ms || []).forEach(function (m) { var a = []; if (nd.km) a.push(get("km.init", t(m))); if (nd.cn) a.push(get("cn.get", t(m))); if (nd.m7) a.push(get("m7.get", t(m))); if (nd.ct) a.push(getCttb(m)); a.forEach(function (p) { p.catch(function () {}); }); }); if (nd.old && typeof window.getMonth === "function") { var wl = (ms || []).slice(); (function wn() { var m = wl.shift(); if (!m) return; try { window.getMonth(m).then(wn, wn); } catch (e) {} })(); } },
   };
   window.addEventListener("ctkm:changed", function () { S.cache = {}; GC = {}; GCT = {}; S.loadedPin = null; if (window.clearMonthCache) window.clearMonthCache(); });
   function show() { sec.hidden = false; if (!S.ns || S.loadedPin !== pin()) loadAll(false); else render(); }
