@@ -112,7 +112,7 @@
     var pend = out.filter(function (x) { return x.groups; }).map(function (x) { return { m: x.month, g: x.groups.find(function (g) { return g.k === "hang"; }) }; }).filter(function (p) { return p.g && p.g.ex && p.g.ex.participant == null && p.g.actual > 0; });
     if (!pend.length) return;
     S.hist = (S.hist || 0) + pend.length; render();
-    pend.forEach(function (p) { Promise.resolve(window.M6X.basicHistory(p.m, p.g)).catch(function () {}).then(function () { S.hist = Math.max(0, (S.hist || 1) - 1); render(); }); });
+    var q = pend.slice(); function nx() { var p = q.shift(); if (!p) return; Promise.resolve(window.M6X.basicHistory(p.m, p.g)).catch(function () {}).then(function () { S.hist = Math.max(0, (S.hist || 1) - 1); render(); nx(); }); } nx(); nx(); /* tối đa 2 tháng cùng lúc, tránh quá tải Apps Script */
   }
   function run(force) {
     if (!window.M6X || !S.scope) return; var from = S.from, to = S.to, basic=S.scope==="basic", key=cacheKey(); if (from > to) { S.err = "Tháng bắt đầu phải trước hoặc bằng tháng kết thúc."; render(); return; }

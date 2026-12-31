@@ -345,6 +345,7 @@
     }catch(e){return fallback}
   }
   // Các kỳ cũ chưa lưu riêng doanh số đơn Basic. Chỉ đối chiếu khi mở Basic.
+  async function getRetry(act,p){let last;for(let i=0;i<3;i++){try{const j=await get(act,p);if(j&&j.ok)return j;last=j}catch(e){last=null;if(i===2)throw e}await new Promise(r=>setTimeout(r,800*(i+1)))}return last}
   async function basicHistory(m,group){
     const ex=group?.ex;
     if(!ex||ex.participant!=null||!(group.actual>0))return;
@@ -353,7 +354,7 @@
     let amount=0;
     async function collect(filter,level){
       if(pin()!==requestPin)throw Error("Đã đổi tài khoản");
-      const j=await get("km.orders",base+filter);
+      const j=await getRetry("km.orders",base+filter);
       if(!j.ok||!Array.isArray(j.rows))throw Error("Không đọc được đơn");
       if(j.truncated||j.total>j.rows.length){
         if(level===0){
@@ -396,7 +397,7 @@
       }
       ex.unmatched=orders.size;ex.estimated=true;
       if(total>0)ex.participant=total;
-    }catch(e){ex.lookupError="Chưa đủ dữ liệu đối chiếu. Tính và lưu lại BC 5.1 đúng tháng."}
+    }catch(e){ex.lookupError="Chưa đủ dữ liệu đối chiếu ("+(e&&e.message||"lỗi")+"). Tính và lưu lại BC 5.1 đúng tháng."}
   }
   window.M6X = {
     basicHistory,
