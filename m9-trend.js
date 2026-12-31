@@ -87,7 +87,7 @@
     var key = cacheKey(), out = S.raw[key], r = out ? Cc.build(S.scope, out) : null;
     var opt = function (v) { return S.months.map(function (m) { return '<option' + (m === v ? " selected" : "") + ">" + m + "</option>"; }).join(""); };
     var h = '<details class="card top" id="m9d"' + (S.open ? " open" : "") + '><summary><span>Biểu đồ lũy kế — ' + E(sc.t) + '</span><span class="ctl">Từ <select id="m9f">' + opt(S.from) + '</select> đến <select id="m9t">' + opt(S.to) + '</select> <button id="m9go" title="Đọc lại số liệu các tháng">↻ Tải lại</button>' + (r ? '<button id="m9x">⬇ Excel</button>' : "") + "</span></summary>";
-    if (S.busy) h += '<p class="nt">' + E(S.busy) + "</p>"; if (S.err) h += '<div class="warn">' + E(S.err) + "</div>";
+    if (S.busy) h += '<p class="nt">' + E(S.busy) + "</p>"; else if (S.took) h += '<p class="nt">Thời gian tải: ' + E(S.took) + "</p>"; if (S.err) h += '<div class="warn">' + E(S.err) + "</div>";
     if (r) {
       h += '<div class="kp"><div class="k"><span>Thực chi lũy kế</span><b>' + nf(r.cumActual) + ' đ</b><small>' + r.nMonths + " tháng có số liệu</small></div>" +
         '<div class="k"><span>Ngân sách duyệt lũy kế</span><b>' + nf(r.cumBudget) + ' đ</b><small>tháng có thực chi và ngân sách</small></div>' +
@@ -111,9 +111,9 @@
     if (S.raw[key] && !force && !(S.partial && S.partial[key])) { S.err = ""; render(); return; }
     if (S.running) { S.again = true; return; }
     S.running = true; S.err = ""; if (force) { window.M6X.clear(); } /* giữ số liệu đang hiện cho tới khi có số mới (không để trống màn hình) */
-    var ms = Cc.range(from, to), cm = typeof window.curMonth === "function" ? window.curMonth() : null, out = [], chain = Promise.resolve(); if (window.M6X.prefetch) window.M6X.prefetch(ms); /* đọc song song mọi tháng, phần nạp màn cũ vẫn tuần tự */
-    ms.forEach(function (m) { chain = chain.then(function () { S.busy = "Đang đọc số liệu tháng " + m + "..."; render(); return window.M6X.month(m).then(async function (r) { if(basic)await window.M6X.basicHistory(m,r.groups?.find(g=>g.k==="hang")); out.push(r); if (!S.raw[key]) { S.raw[key] = out; S.partial = S.partial || {}; S.partial[key] = true; } /* hiện dần từng tháng khi đọc xong */ }, function () { out.push({ month: m, groups: null }); }); }); });
-    chain.then(function () { return cm ? window.M6X.restore(cm) : null; }).then(function () { S.raw[key] = out; S.at = new Date(); S.partial = S.partial || {}; S.partial[key] = out.some(function (x) { return !x.groups || (x.fail && x.fail.length); }); }).catch(function (e) { S.err = "Không tính được: " + e.message; }).then(function () {
+    var ms = Cc.range(from, to), cm = typeof window.curMonth === "function" ? window.curMonth() : null, out = [], chain = Promise.resolve(); if (window.M6X.resetTiming) window.M6X.resetTiming(); S.t0 = Date.now(); if (window.M6X.prefetch) window.M6X.prefetch(ms, S.scope); /* đọc song song mọi tháng, phần nạp màn cũ vẫn tuần tự */
+    ms.forEach(function (m) { chain = chain.then(function () { S.busy = "Đang đọc số liệu tháng " + m + "..."; render(); return window.M6X.month(m, S.scope).then(async function (r) { if(basic)await window.M6X.basicHistory(m,r.groups?.find(g=>g.k==="hang")); out.push(r); if (!S.raw[key]) { S.raw[key] = out; S.partial = S.partial || {}; S.partial[key] = true; } /* hiện dần từng tháng khi đọc xong */ }, function () { out.push({ month: m, groups: null }); }); }); });
+    chain.then(function () { return cm && (!window.M6X.needsOld || window.M6X.needsOld(S.scope)) ? window.M6X.restore(cm) : null; }).then(function () { S.raw[key] = out; S.at = new Date(); S.took = ((Date.now() - S.t0) / 1000).toFixed(1).replace(".", ",") + " giây" + (window.M6X.timing ? " · " + window.M6X.timing() : ""); S.partial = S.partial || {}; S.partial[key] = out.some(function (x) { return !x.groups || (x.fail && x.fail.length); }); }).catch(function (e) { S.err = "Không tính được: " + e.message; }).then(function () {
       S.busy = ""; S.running = false; render(); if (S.refresh) { S.refresh = false; S.again = false; run(true); } else if (S.again) { S.again = false; run(false); }
     });
   }
